@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coming Home to Agrigento: The Christmas Exodus Burden</title>
+<meta name="description" content="How much time and what share of a month's pay it takes Sicilians abroad to get home to Agrigento for Christmas: an interactive map of flights, airport waits and buses across Sicily.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Coming Home to Agrigento: The Christmas Exodus Burden">
+<meta property="og:description" content="Flights, airport waits and connections across Sicily: how much time and what share of a month's pay it takes to get home for Christmas from 9 European cities. Interactive map, in English and Italian.">
+<meta property="og:url" content="https://francescad99.github.io/agrigento-christmas-exodus/">
+<meta property="og:image" content="https://francescad99.github.io/agrigento-christmas-exodus/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="627">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏛️</text></svg>">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"></script>
+<script>
+  // pick theme + language before first paint (saved choice, else the reader's system settings)
+  (() => {
+    const t = localStorage.getItem("agx-theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+    const l = localStorage.getItem("agx-lang") || ((navigator.language || "en").toLowerCase().startsWith("it") ? "it" : "en");
+    document.documentElement.dataset.theme = t;
+    document.documentElement.lang = l;
+  })();
+</script>
+<style>
+  :root, [data-theme="dark"]{
+    --bg:#0b0f17; --bg-rgb:11,15,23; --panel:#121826; --panel2:#182033; --line:#26304a; --text:#e8ebf2; --muted:#9aa3b5; --faint:#7c859a;
+    --glass:rgba(18,24,38,.92); --pressed-text:#0b0f17;
+    --amber:#ffb300; --orange:#f05a28; --crimson:#8b0012; --cyan:#22d3ee; --gold:#ffd400;
+    --seg-buffer:#64748b; --seg-flight:#f05a28; --seg-ground:#22d3ee; --seg-access:#a78bfa;
+    --accent-num:#ffb38a; --dest:#ffd400; --dest-halo:#0b0f17;
+    --nofly-bg:#16132a; --nofly-line:#4c3f86; --nofly-text:#c9c2ef; --nofly-head:#ddd6fe; --nofly-note:#a79ee0; --nofly-sw:#c4b5fd;
+    --plane-fill:#ffffff; --plane-stroke:#0b0f17;
+  }
+  [data-theme="light"]{
+    --bg:#f4f6fa; --bg-rgb:244,246,250; --panel:#ffffff; --panel2:#f1f4f9; --line:#d7dce6; --text:#121826; --muted:#4b5565; --faint:#5f6878;
+    --glass:rgba(255,255,255,.95); --pressed-text:#ffffff;
+    --cyan:#0e7490; --seg-ground:#0891b2; --accent-num:#c2410c; --dest:#a16207; --dest-halo:#ffffff;
+    --nofly-bg:#f5f3ff; --nofly-line:#c4b5fd; --nofly-text:#3b2a7a; --nofly-head:#4c1d95; --nofly-note:#5b3fb0; --nofly-sw:#7c3aed;
+    --plane-fill:#1f2937; --plane-stroke:#ffffff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+  #app{display:grid;grid-template-columns:1fr minmax(460px,34vw);height:100vh}
+  #mapwrap{position:relative;min-height:0}
+  #map{position:absolute;inset:0}
+  header.top{position:absolute;top:0;left:0;right:0;padding:18px 22px 40px;pointer-events:none;
+    background:linear-gradient(180deg,rgba(var(--bg-rgb),.95) 0%,rgba(var(--bg-rgb),.7) 60%,rgba(var(--bg-rgb),0) 100%);z-index:2}
+  header.top h1{margin:0;font-size:24px;line-height:1.15;letter-spacing:-.01em}
+  header.top p{margin:6px 0 0;color:var(--muted);max-width:680px;font-size:13px}
+  .controls{position:absolute;left:22px;bottom:26px;z-index:3;display:flex;flex-direction:column;gap:10px}
+  .seg{display:inline-flex;background:var(--glass);border:1px solid var(--line);border-radius:999px;padding:3px;backdrop-filter:blur(6px)}
+  .seg .lbl{align-self:center;color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:.08em;padding:0 8px 0 10px}
+  .seg button{all:unset;cursor:pointer;padding:6px 12px;border-radius:999px;color:var(--muted);font-size:12.5px;white-space:nowrap}
+  .seg button[aria-pressed="true"]{background:var(--text);color:var(--pressed-text);font-weight:600}
+  .seg button:focus-visible,.pill:focus-visible,.chips button:focus-visible,summary:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+  .legend{background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:11.5px;color:var(--muted);max-width:330px}
+  .legend .ramp{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--amber),var(--orange),var(--crimson));margin:6px 0 3px}
+  .legend .ends{display:flex;justify-content:space-between}
+  .legend .key{display:flex;gap:14px;margin-top:8px;flex-wrap:wrap}
+  .legend .key span{display:inline-flex;align-items:center;gap:6px}
+  .legend .key span[hidden]{display:none}
+  .sw{display:inline-block;width:18px;height:0;border-top:2px dashed var(--cyan)}
+  .sw.nofly{border-top:2px dotted var(--nofly-sw)}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#94a3b8;border:1px solid var(--text)}
+  .pill{all:unset;cursor:pointer;align-self:flex-start;background:var(--glass);border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:12.5px;color:var(--text)}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap}
+  .pill[aria-pressed="true"]{border-color:var(--nofly-sw);color:var(--nofly-head);box-shadow:0 0 0 1px var(--nofly-sw) inset}
+  aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;min-height:0}
+  .drawer{padding:14px 20px 28px}
+  .toolbar{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-bottom:12px}
+  .toolbar .seg{background:var(--panel2)}
+  .toolbar .seg button{padding:4px 10px;font-size:12px}
+  .toolbar .pill{padding:5px 12px;font-size:12px;background:var(--panel2)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+  .chips button{all:unset;cursor:pointer;font-size:12px;padding:4px 10px;border-radius:999px;background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+  .chips button[aria-pressed="true"]{color:var(--pressed-text);background:var(--text);border-color:var(--text);font-weight:600}
+  .city h2{margin:0;font-size:26px;letter-spacing:-.01em}
+  .city .sub{color:var(--muted);font-size:12.5px;margin-top:2px}
+  .city .dep{margin-top:6px;font-size:13px}
+  .city .dep b{color:var(--text)}
+  .city .apts{font-size:11.5px;color:var(--faint);margin-top:2px}
+  .badge{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:3px}
+  .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 6px}
+  .kpi{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px}
+  .kpi .v{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
+  .kpi .k{font-size:11px;color:var(--muted);line-height:1.25;margin-top:2px}
+  .burden{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0 4px;font-size:12.5px;color:var(--muted)}
+  .burden .big{font-size:13.5px;color:var(--text)} .burden .big b{font-size:20px;color:var(--accent-num)}
+  .burden .muted{color:var(--faint)} .burden .barnote{margin-top:4px}
+  .dbar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--line);margin-top:8px}
+  .dbar i{display:block;height:100%}
+  h3{font-size:11.5px;text-transform:uppercase;letter-spacing:.09em;color:var(--faint);margin:22px 0 8px;font-weight:600}
+  .stack{display:flex;height:30px;border-radius:7px;overflow:hidden;border:1px solid var(--line)}
+  .stack div{display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:#0b0f17;white-space:nowrap;overflow:hidden;min-width:2px}
+  .legs{margin-top:8px;display:grid;grid-template-columns:auto 1fr auto auto auto;gap:4px 10px;font-size:12.5px;align-items:center}
+  .legs .hd{font-size:10.5px;color:var(--faint);text-transform:uppercase;letter-spacing:.05em}
+  .legs .sq{width:10px;height:10px;border-radius:2px}
+  .legs .n,.legs .muted{color:var(--muted)}
+  .legs .num{text-align:right;font-variant-numeric:tabular-nums}
+  .legs .tot{border-top:1px solid var(--line);padding-top:5px;font-weight:700;color:var(--text)}
+  .tradeoff{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:8px;padding:10px 12px;font-size:12.5px;color:var(--muted);margin-top:14px}
+  .tradeoff.warn{border-left-color:#e11d48}
+  .tradeoff b{color:var(--text)}
+  .chartbox{position:relative;height:220px}
+  .note{font-size:11.5px;color:var(--faint);margin-top:8px}
+  .nofly-card{border:1px solid var(--nofly-line);background:var(--nofly-bg);border-radius:10px;padding:12px;margin-top:14px;font-size:12.5px;color:var(--nofly-text)}
+  .nofly-card .head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .nofly-card .head b{color:var(--nofly-head)}
+  .nofly-card .pill{padding:5px 12px}
+  .nofly-card table{width:100%;border-collapse:collapse;margin-top:6px;font-variant-numeric:tabular-nums}
+  .nofly-card th,.nofly-card td{padding:4px 2px;text-align:right;border-bottom:1px solid var(--nofly-line)}
+  .nofly-card th:first-child,.nofly-card td:first-child{text-align:left}
+  .nofly-card .note{color:var(--nofly-note)}
+  details.src{margin-top:22px;border-top:1px solid var(--line);padding-top:10px;font-size:11.5px;color:var(--faint)}
+  details.src summary{cursor:pointer;color:var(--muted);font-weight:600;font-size:12px;list-style:none;display:flex;align-items:center;gap:6px}
+  details.src summary::-webkit-details-marker{display:none}
+  details.src summary::before{content:"▸";transition:transform .15s}
+  details.src[open] summary::before{transform:rotate(90deg)}
+  details.src ul{margin:8px 0 0;padding-left:18px} details.src li{margin:4px 0}
+  .plane{pointer-events:none;transition:opacity .25s}
+  .plane svg{fill:var(--plane-fill);stroke:var(--plane-stroke);stroke-width:.8;filter:drop-shadow(0 0 4px rgba(255,180,0,.7))}
+  .arrive-pop .maplibregl-popup-content{display:flex;gap:8px;align-items:flex-start;border-color:var(--gold);box-shadow:0 4px 18px rgba(0,0,0,.35)}
+  .arrive-pop .arr-flag{font-size:22px;line-height:1}
+  .bus{font-size:20px;line-height:1;pointer-events:none;filter:drop-shadow(0 0 3px rgba(34,211,238,.8))}
+  .dest-marker{display:flex;flex-direction:column;align-items:center;pointer-events:none;transform:translateY(12px)}
+  .dest-marker .temple{font-size:21px;line-height:1;filter:drop-shadow(0 0 6px rgba(255,190,0,.75))}
+  .dest-marker .name{font:700 12.5px "Segoe UI",system-ui,sans-serif;color:var(--dest);margin-top:2px;
+    text-shadow:0 0 3px var(--dest-halo),0 0 3px var(--dest-halo),0 0 6px var(--dest-halo)}
+  .maplibregl-popup-content{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:12.5px "Segoe UI",system-ui,sans-serif}
+  .maplibregl-popup-tip{border-top-color:var(--panel)!important;border-bottom-color:var(--panel)!important}
+  @media (max-width:860px){
+    #app{grid-template-columns:1fr;grid-template-rows:58vh auto;height:auto}
+    #mapwrap{height:58vh}
+    aside{border-left:0;border-top:1px solid var(--line)}
+    header.top h1{font-size:18px} header.top p{display:none}
+    .controls{left:10px;bottom:10px;gap:6px} .legend{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="mapwrap">
+    <div id="map" role="region" data-i18n-aria="map_aria"></div>
+    <header class="top">
+      <h1 data-i18n="title"></h1>
+      <p data-i18n-html="intro"></p>
+    </header>
+    <div class="controls">
+      <div class="seg" role="group" data-i18n-aria="flight_aria">
+        <span class="lbl" data-i18n="lbl_flight"></span>
+        <button data-scen="cheapest" aria-pressed="true" data-i18n="scen_cheapest"></button>
+        <button data-scen="nonstop" aria-pressed="false" data-i18n="scen_nonstop"></button>
+      </div>
+      <div class="seg" role="group" data-i18n-aria="colour_aria">
+        <span class="lbl" data-i18n="lbl_colour"></span>
+        <button data-metric="pay_share_pct" aria-pressed="true" data-i18n="m_pay"></button>
+        <button data-metric="total_rt_cost_eur" aria-pressed="false" data-i18n="m_cost"></button>
+        <button data-metric="door_to_door_rt_h" aria-pressed="false" data-i18n="m_hours"></button>
+      </div>
+      <div class="btnrow">
+        <button class="pill" id="resetBtn" data-i18n="reset"></button>
+        <button class="pill" id="ovMapBtn" aria-pressed="false"></button>
+      </div>
+      <div class="legend" aria-hidden="true">
+        <div id="legTitle"></div>
+        <div class="ramp"></div>
+        <div class="ends"><span id="legMin"></span><span id="legMax"></span></div>
+        <div class="key">
+          <span><i class="dot"></i><span data-i18n="key_size"></span></span>
+          <span><i class="sw"></i><span data-i18n="key_ground"></span></span>
+          <span id="legNofly" hidden><i class="sw nofly"></i><span data-i18n="key_nofly"></span></span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <aside aria-live="polite">
+    <div class="drawer">
+      <div class="toolbar">
+        <div class="seg" role="group" data-i18n-aria="lang_aria">
+          <button data-lang="en" aria-pressed="false" lang="en">EN</button>
+          <button data-lang="it" aria-pressed="false" lang="it">IT</button>
+        </div>
+        <button class="pill" id="themeBtn"></button>
+      </div>
+      <div class="chips" id="chips" role="group" data-i18n-aria="choose_city"></div>
+      <div id="detail"></div>
+      <div id="noflyCard"></div>
+      <h3 data-i18n="h_history"></h3>
+      <div class="chartbox"><canvas id="chart" data-i18n-aria="chart_aria"></canvas></div>
+      <div class="note" id="chartNote"></div>
+      <details class="src">
+        <summary data-i18n="src_title"></summary>
+        <ul data-i18n-html="src_body"></ul>
+      </details>
+    </div>
+  </aside>
+</div>
+
+<script>
+const DATA = {"geojson":{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[13.5765,37.3111]},"properties":{"feature_type":"destination","name":"Agrigento"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[13.091,38.1759]},"properties":{"feature_type":"gateway","name":"Palermo Falcone-Borsellino (PMO)","code":"PMO"}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[13.091,38.1759],[13.5765,37.3111]]},"properties":{"feature_type":"ground_leg","gateway":"PMO","mode":"bus","duration_h":2.92,"transfers":1,"one_way_eur":17.5}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.0664,37.4668]},"properties":{"feature_type":"gateway","name":"Catania Fontanarossa (CTA)","code":"CTA"}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[15.0664,37.4668],[13.5765,37.3111]]},"properties":{"feature_type":"ground_leg","gateway":"CTA","mode":"bus","duration_h":2.83,"transfers":0,"one_way_eur":11.0}},{"type":"Feature","geometry":{"type":"Point","coordinates":[4.3517,50.8503]},"properties":{"feature_type":"origin","city":"Brussels","country":"Belgium","diaspora_count":98179,"diaspora_measure":"Sicilian AIRE stock (country)","net_annual_eur":37691,"net_monthly_eur":3141,"net_pay_source":"OECD Taxing Wages 2025, single, average wage","cheapest_available":true,"cheapest_search_city":"Brussels","cheapest_departure_airport":"BRU","cheapest_access_mode":null,"cheapest_access_h":0.0,"cheapest_access_rt_eur":0.0,"cheapest_offpeak_note":null,"cheapest_gateway":"PMO","cheapest_flight_route":"BRU-PMO","cheapest_flight_carrier":"Brussels Airlines, SWISS","cheapest_flight_stops":1,"cheapest_flight_outbound_h":14.08,"cheapest_flight_rt_eur":258,"cheapest_last_mile_mode":"bus","cheapest_last_mile_h":2.92,"cheapest_last_mile_rt_eur":35.0,"cheapest_door_to_door_rt_h":39.5,"cheapest_total_rt_cost_eur":293,"cheapest_offpeak_flight_rt_eur":201.0,"cheapest_price_surge_pct":28.0,"cheapest_peak_price_level":"typical","cheapest_pay_share_pct":9.3,"nonstop_available":true,"nonstop_search_city":"Brussels (CRL)","nonstop_departure_airport":"CRL","nonstop_access_mode":"shuttle bus","nonstop_access_h":0.92,"nonstop_access_rt_eur":41.0,"nonstop_offpeak_note":"No CRL flights on Tue 26 Jan / Tue 2 Feb. Baseline = Google's suggested shift, Mon 25 Jan - Mon 1 Feb, from EUR 62 (assumed Ryanair nonstop; duration not shown).","nonstop_gateway":"PMO","nonstop_flight_route":"CRL-PMO","nonstop_flight_carrier":"Ryanair (Malta Air)","nonstop_flight_stops":0,"nonstop_flight_outbound_h":2.5,"nonstop_flight_rt_eur":371,"nonstop_last_mile_mode":"bus","nonstop_last_mile_h":2.92,"nonstop_last_mile_rt_eur":35.0,"nonstop_door_to_door_rt_h":18.2,"nonstop_total_rt_cost_eur":447,"nonstop_offpeak_flight_rt_eur":62.0,"nonstop_price_surge_pct":498.0,"nonstop_peak_price_level":"high","nonstop_pay_share_pct":14.2,"nonstop_premium_eur":154.0,"hours_saved":21.3,"eur_per_hour_saved":7.0}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[4.3517,50.8503],[4.6814,50.61013],[5.0054,50.36602],[5.32369,50.11798],[5.63628,49.86601],[5.94317,49.61011],[6.24435,49.35027],[6.53983,49.08651],[6.82961,48.8188],[7.11368,48.54717],[7.39205,48.2716],[7.66471,47.9921],[7.93167,47.70867],[8.19293,47.42131],[8.44849,47.13001],[8.69834,46.83478],[8.94249,46.53562],[9.18093,46.23252],[9.41367,45.92549],[9.64071,45.61453],[9.86205,45.29964],[10.07768,44.98081],[10.2876,44.65805],[10.49183,44.33136],[10.69035,44.00074],[10.88316,43.66618],[11.07028,43.32769],[11.25169,42.98527],[11.42739,42.63891],[11.5974,42.28862],[11.7617,41.9344],[11.92029,41.57625],[12.07319,41.21416],[12.22037,40.84815],[12.36186,40.47819],[12.49764,40.10431],[12.62772,39.72649],[12.7521,39.34474],[12.87077,38.95906],[12.98374,38.56945],[13.091,38.1759]]},"properties":{"feature_type":"od_flow","city":"Brussels","country":"Belgium","scenario":"cheapest","diaspora_count":98179,"diaspora_measure":"Sicilian AIRE stock (country)","available":true,"search_city":"Brussels","departure_airport":"BRU","access_mode":null,"access_h":0.0,"access_rt_eur":0.0,"offpeak_note":null,"gateway":"PMO","flight_route":"BRU-PMO","flight_carrier":"Brussels Airlines, SWISS","flight_stops":1,"flight_outbound_h":14.08,"flight_rt_eur":258,"last_mile_mode":"bus","last_mile_h":2.92,"last_mile_rt_eur":35.0,"door_to_door_rt_h":39.5,"total_rt_cost_eur":293,"offpeak_flight_rt_eur":201.0,"price_surge_pct":28.0,"peak_price_level":"typical","net_annual_eur":37691,"net_monthly_eur":3141.0,"pay_share_pct":9.3}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[4.4538,50.4592],[4.77752,50.22791],[5.0957,49.99273],[5.40837,49.75367],[5.7155,49.51072],[6.0171,49.26388],[6.31318,49.01315],[6.60373,48.75854],[6.88876,48.50004],[7.16825,48.23766],[7.44222,47.97139],[7.71066,47.70123],[7.97358,47.42718],[8.23096,47.14925],[8.48282,46.86743],[8.72915,46.58173],[8.96996,46.29213],[9.20523,45.99866],[9.43498,45.70129],[9.6592,45.40004],[9.8779,45.0949],[10.09106,44.78587],[10.2987,44.47296],[10.50081,44.15616],[10.6974,43.83547],[10.88845,43.5109],[11.07398,43.18244],[11.25398,42.8501],[11.42846,42.51386],[11.5974,42.17374],[11.76082,41.82974],[11.91871,41.48184],[12.07108,41.13006],[12.21791,40.7744],[12.35922,40.41484],[12.495,40.0514],[12.62526,39.68408],[12.74999,39.31286],[12.86918,38.93776],[12.98286,38.55877],[13.091,38.1759]]},"properties":{"feature_type":"od_flow","city":"Brussels","country":"Belgium","scenario":"nonstop","diaspora_count":98179,"diaspora_measure":"Sicilian AIRE stock (country)","available":true,"search_city":"Brussels (CRL)","departure_airport":"CRL","access_mode":"shuttle bus","access_h":0.92,"access_rt_eur":41.0,"offpeak_note":"No CRL flights on Tue 26 Jan / Tue 2 Feb. Baseline = Google's suggested shift, Mon 25 Jan - Mon 1 Feb, from EUR 62 (assumed Ryanair nonstop; duration not shown).","gateway":"PMO","flight_route":"CRL-PMO","flight_carrier":"Ryanair (Malta Air)","flight_stops":0,"flight_outbound_h":2.5,"flight_rt_eur":371,"last_mile_mode":"bus","last_mile_h":2.92,"last_mile_rt_eur":35.0,"door_to_door_rt_h":18.2,"total_rt_cost_eur":447,"offpeak_flight_rt_eur":62.0,"price_surge_pct":498.0,"peak_price_level":"high","net_annual_eur":37691,"net_monthly_eur":3141.0,"pay_share_pct":14.2}},{"type":"Feature","geometry":{"type":"Point","coordinates":[8.5417,47.3769]},"properties":{"feature_type":"origin","city":"Zurich","country":"Switzerland","diaspora_count":74441,"diaspora_measure":"Sicilian AIRE stock (country)","net_annual_eur":88082,"net_monthly_eur":7340,"net_pay_source":"OECD Taxing Wages 2025, single, average wage (CHF 82,536 at ECB 2025 rate)","cheapest_available":true,"cheapest_search_city":"Zurich","cheapest_departure_airport":"ZRH","cheapest_access_mode":null,"cheapest_access_h":0.0,"cheapest_access_rt_eur":0.0,"cheapest_offpeak_note":null,"cheapest_gateway":"PMO","cheapest_flight_route":"ZRH-PMO","cheapest_flight_carrier":"SWISS","cheapest_flight_stops":0,"cheapest_flight_outbound_h":1.92,"cheapest_flight_rt_eur":443,"cheapest_last_mile_mode":"bus","cheapest_last_mile_h":2.92,"cheapest_last_mile_rt_eur":35.0,"cheapest_door_to_door_rt_h":15.2,"cheapest_total_rt_cost_eur":478,"cheapest_offpeak_flight_rt_eur":180.0,"cheapest_price_surge_pct":146.0,"cheapest_peak_price_level":"high","cheapest_pay_share_pct":6.5,"nonstop_available":true,"nonstop_search_city":"Zurich","nonstop_departure_airport":"ZRH","nonstop_access_mode":null,"nonstop_access_h":0.0,"nonstop_access_rt_eur":0.0,"nonstop_offpeak_note":null,"nonstop_gateway":"PMO","nonstop_flight_route":"ZRH-PMO","nonstop_flight_carrier":"SWISS","nonstop_flight_stops":0,"nonstop_flight_outbound_h":1.92,"nonstop_flight_rt_eur":443,"nonstop_last_mile_mode":"bus","nonstop_last_mile_h":2.92,"nonstop_last_mile_rt_eur":35.0,"nonstop_door_to_door_rt_h":15.2,"nonstop_total_rt_cost_eur":478,"nonstop_offpeak_flight_rt_eur":null,"nonstop_price_surge_pct":null,"nonstop_peak_price_level":"high","nonstop_pay_share_pct":6.5,"nonstop_premium_eur":0.0,"hours_saved":0.0,"eur_per_hour_saved":null}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[8.5417,47.3769],[8.73617,47.1868],[8.9265,46.99464],[9.11269,46.80044],[9.29474,46.6042],[9.47265,46.4059],[9.64642,46.20556],[9.81605,46.00317],[9.98154,45.79874],[10.14289,45.59226],[10.30009,45.38373],[10.45316,45.17315],[10.60209,44.96053],[10.74687,44.74586],[10.88752,44.52914],[11.02402,44.31037],[11.15639,44.08956],[11.28461,43.8667],[11.40869,43.64179],[11.52864,43.41484],[11.64444,43.18584],[11.7561,42.95479],[11.86362,42.72169],[11.96701,42.48655],[12.06625,42.24936],[12.16135,42.01012],[12.25231,41.76884],[12.33913,41.52551],[12.42181,41.28013],[12.50034,41.0327],[12.57474,40.78323],[12.645,40.53171],[12.71112,40.27814],[12.77309,40.02252],[12.83093,39.76486],[12.88463,39.50515],[12.93418,39.2434],[12.9796,38.97959],[13.02087,38.71374],[13.05801,38.44585],[13.091,38.1759]]},"properties":{"feature_type":"od_flow","city":"Zurich","country":"Switzerland","scenario":"cheapest","diaspora_count":74441,"diaspora_measure":"Sicilian AIRE stock (country)","available":true,"search_city":"Zurich","departure_airport":"ZRH","access_mode":null,"access_h":0.0,"access_rt_eur":0.0,"offpeak_note":null,"gateway":"PMO","flight_route":"ZRH-PMO","flight_carrier":"SWISS","flight_stops":0,"flight_outbound_h":1.92,"flight_rt_eur":443,"last_mile_mode":"bus","last_mile_h":2.92,"last_mile_rt_eur":35.0,"door_to_door_rt_h":15.2,"total_rt_cost_eur":478,"offpeak_flight_rt_eur":180.0,"price_surge_pct":146.0,"peak_price_level":"high","net_annual_eur":88082,"net_monthly_eur":7340.0,"pay_share_pct":6.5}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[8.5417,47.3769],[8.73617,47.1868],[8.9265,46.99464],[9.11269,46.80044],[9.29474,46.6042],[9.47265,46.4059],[9.64642,46.20556],[9.81605,46.00317],[9.98154,45.79874],[10.14289,45.59226],[10.30009,45.38373],[10.45316,45.17315],[10.60209,44.96053],[10.74687,44.74586],[10.88752,44.52914],[11.02402,44.31037],[11.15639,44.08956],[11.28461,43.8667],[11.40869,43.64179],[11.52864,43.41484],[11.64444,43.18584],[11.7561,42.95479],[11.86362,42.72169],[11.96701,42.48655],[12.06625,42.24936],[12.16135,42.01012],[12.25231,41.76884],[12.33913,41.52551],[12.42181,41.28013],[12.50034,41.0327],[12.57474,40.78323],[12.645,40.53171],[12.71112,40.27814],[12.77309,40.02252],[12.83093,39.76486],[12.88463,39.50515],[12.93418,39.2434],[12.9796,38.97959],[13.02087,38.71374],[13.05801,38.44585],[13.091,38.1759]]},"properties":{"feature_type":"od_flow","city":"Zurich","country":"Switzerland","scenario":"nonstop","diaspora_count":74441,"diaspora_measure":"Sicilian AIRE stock (country)","available":true,"search_city":"Zurich","departure_airport":"ZRH","access_mode":null,"access_h":0.0,"access_rt_eur":0.0,"offpeak_note":null,"gateway":"PMO","flight_route":"ZRH-PMO","flight_carrier":"SWISS","flight_stops":0,"flight_outbound_h":1.92,"flight_rt_eur":443,"last_mile_mode":"bus","last_mile_h":2.92,"last_mile_rt_eur":35.0,"door_to_door_rt_h":15.2,"total_rt_cost_eur":478,"offpeak_flight_rt_eur":null,"price_surge_pct":null,"peak_price_level":"high","net_annual_eur":88082,"net_monthly_eur":7340.0,"pay_share_pct":6.5}},{"type":"Feature","geometry":{"type":"Point","coordinates":[2.3522,48.8566]},"properties":{"feature_type":"origin","city":"Paris","country":"France","diaspora_count":59154,"diaspora_measure":"Sicilian AIRE stock (country)","net_annual_eur":33104,"net_monthly_eur":2759,"net_pay_source":"OECD Taxing Wages 2025, single, average wage","cheapest_available":true,"cheapest_search_city":"Paris","cheapest_departure_airport":"ORY","cheapest_access_mode":null,"cheapest_access_h":0.0,"cheapest_access_rt_eur":0.0,"cheapest_offpeak_note":null,"cheapest_gateway":"PMO","cheapest_flight_route":"ORY-PMO","cheapest_flight_carrier":"ITA","cheapest_flight_stops":1,"cheapest_flight_outbound_h":4.08,"cheapest_flight_rt_eur":214,"cheapest_last_mile_mode":"bus","cheapest_last_mile_h":2.92,"cheapest_last_mile_rt_eur":35.0,"cheapest_door_to_door_rt_h":19.5,"cheapest_total_rt_cost_eur":249,"cheapest_offpeak_flight_rt_eur":202.0,"cheapest_price_surge_pct":6.0,"cheapest_peak_price_level":"typical","cheapest_pay_share_pct":9.0,"nonstop_available":true,"nonstop_search_city":"Paris","nonstop_departure_airport":"ORY","nonstop_access_mode":null,"nonstop_access_h":0.0,"nonstop_access_rt_eur":0.0,"nonstop_offpeak_note":null,"nonstop_gateway":"CTA","nonstop_flight_route":"ORY-CTA","nonstop_flight_carrier":"easyJet","nonstop_flight_stops":0,"nonstop_flight_outbound_h":2.5,"nonstop_flight_rt_eur":410,"nonstop_last_mile_mode":"bus","nonstop_last_mile_h":2.83,"nonstop_last_mile_rt_eur":22.0,"nonstop_door_to_door_rt_h":16.2,"nonstop_total_rt_cost_eur":432,"nonstop_offpeak_flight_rt_eur":null,"nonstop_price_surge_pct":null,"nonstop_peak_price_level":"typical","nonstop_pay_share_pct":15.7,"nonstop_premium_eur":183.0,"hours_saved":3.3,"eur_per_hour_saved":55.0}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[2.3522,48.8566],[2.71439,48.68382],[3.07178,48.5062],[3.42436,48.32375],[3.77213,48.13647],[4.1151,47.94435],[4.45326,47.74741],[4.78662,47.54563],[5.11517,47.33901],[5.43891,47.12757],[5.75785,46.91129],[6.07198,46.69018],[6.3813,46.46424],[6.68582,46.23347],[6.98553,45.99786],[7.28043,45.75742],[7.57053,45.51215],[7.85582,45.26205],[8.13631,45.00711],[8.41199,44.74734],[8.68286,44.48274],[8.94893,44.21331],[9.21019,43.93904],[9.46664,43.65994],[9.71829,43.37601],[9.96513,43.08725],[10.20717,42.79365],[10.4444,42.49522],[10.67682,42.19196],[10.90444,41.88387],[11.12725,41.57094],[11.34525,41.25319],[11.55845,40.93059],[11.76684,40.60317],[11.97042,40.27092],[12.1692,39.93383],[12.36317,39.59191],[12.55234,39.24515],[12.7367,38.89357],[12.91625,38.53715],[13.091,38.1759]]},"properties":{"feature_type":"od_flow","city":"Paris","country":"France","scenario":"cheapest","diaspora_count":59154,"diaspora_measure":"Sicilian AIRE stock (country)","available":true,"search_city":"Paris","departure_airport":"ORY","access_mode":null,"access_h":0.0,"access_rt_eur":0.0,"offpeak_note":null,"gateway":"PMO","flight_route":"ORY-PMO","flight_carrier":"ITA","flight_stops":1,"flight_outbound_h":4.08,"flight_rt_eur":214,"last_mile_mode":"bus","last_mile_h":2.92,"last_mile_rt_eur":35.0,"door_to_door_rt_h":19.5,"total_rt_cost_eur":249,"offpeak_flight_rt_eur":202.0,"price_surge_pct":6.0,"peak_price_level":"typical","net_annual_eur":33104,"net_monthly_eur":2759.0,"pay_share_pct":9.0}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[2.3522,48.8566],[2.77,48.68342],[3.18268,48.50452],[3.59023,48.3199],[3.99265,48.12956],[4.38995,47.9335],[4.78212,47.73171],[5.16917,47.52421],[5.55109,47.31098],[5.92789,47.09203],[6.29956,46.86736],[6.66611,46.63697],[7.02753,46.40085],[7.38382,46.15902],[7.73499,45.91146],[8.08104,45.65819],[8.42196,45.39919],[8.75775,45.13447],[9.08842,44.86403],[9.41396,44.58786],[9.73438,44.30598],[10.04967,44.01837],[10.35984,43.72505],[10.66488,43.426],[10.9648,43.12123],[11.25959,42.81074],[11.54925,42.49452],[11.83379,42.17259],[12.11321,41.84493],[12.3875,41.51156],[12.65666,41.17246],[12.9207,40.82764],[13.17961,40.4771],[13.4334,40.12084],[13.68206,39.75885],[13.9256,39.39115],[14.16401,39.01772],[14.3973,38.63857],[14.62546,38.2537],[14.84849,37.86311],[15.0664,37.4668]]},"properties":{"feature_type":"od_flow","city":"Paris","country":"France","scenario":"nonstop","diaspora_count":59154,"diaspora_measure":"Sicilian AIRE stock (country)","available":true,"search_city":"Paris","departure_airport":"ORY","access_mode":null,"access_h":0.0,"access_rt_eur":0.0,"offpeak_note":null,"gateway":"CTA","flight_route":"ORY-CTA","flight_carrier":"easyJet","flight_stops":0,"flight_outbound_h":2.5,"flight_rt_eur":410,"last_mile_mode":"bus","last_mile_h":2.83,"last_mile_rt_eur":22.0,"door_to_door_rt_h":16.2,"total_rt_cost_eur":432,"offpeak_flight_rt_eur":null,"price_surge_pct":null,"peak_price_level":"typical","net_annual_eur":33104,"net_monthly_eur":2759.0,"pay_share_pct":15.7}},{"type":"Feature","geometry":{"type":"Point","coordinates":[-0.1278,51.5074]},"properties":{"feature_type":"origin","city":"London","country":"United Kingdom","diaspora_count":44201,"diaspora_measure":"Sicilian AIRE stock (country)","net_annual_eur":50219,"net_monthly_eur":4185,"net_pay_source":"OECD Taxing Wages 2025, single, average wage (GBP 43,027 at ECB 2025 rate)","cheapest_available":true,"cheapest_search_city":"London","cheapest_departure_airport":"LCY","cheapest_access_mode":null,"cheapest_access_h":0.0,"cheapest_access_rt_eur":0.0,"cheapest_offpeak_note":null,"cheapest_gateway":"PMO","cheapest_flight_route":"LCY-PMO","cheapest_flight_carrier":"ITA","cheapest_flight_stops":1,"cheapest_flight_outbound_h":8.5,"cheapest_flight_rt_eur":229,"cheapest_last_mile_mode":"bus","cheapest_last_mile_h":2.92,"cheapest_last_mile_rt_eur":35.0,"cheapest_door_to_door_rt_h":28.3,"cheapest_total_rt_cost_eur":264,"cheapest_offpeak_flight_rt_eur":163.0,"cheapest_price_surge_pct":40.0,"cheapest_peak_price_level":"typical","cheapest_pay_share_pct":6.3,"nonstop_available":true,"nonstop_search_city":"London","nonstop_departure_airport":"STN","nonstop_access_mode":null,"nonstop_access_h":0.0,"nonstop_access_rt_eur":0.0,"nonstop_offpeak_note":null,"nonstop_gateway":"CTA","nonstop_flight_route":"STN-CTA","nonstop_flight_carrier":"Ryanair","nonstop_flight_stops":0,"nonstop_flight_outbound_h":3.17,"nonstop_flight_rt_eur":385,"nonstop_last_mile_mode":"bus","nonstop_last_mile_h":2.83,"nonstop_last_mile_rt_eur":22.0,"nonstop_door_to_door_rt_h":17.5,"nonstop_total_rt_cost_eur":407,"nonstop_offpeak_flight_rt_eur":83.0,"nonstop_price_surge_pct":364.0,"nonstop_peak_price_level":"high","nonstop_pay_share_pct":9.7,"nonstop_premium_eur":143.0,"hours_saved":10.8,"eur_per_hour_saved":13.0}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[-0.1278,51.5074],[0.31965,51.29011],[0.76111,51.06687],[1.19656,50.83768],[1.62602,50.60254],[2.04948,50.36145],[2.46694,50.11442],[2.87839,49.86143],[3.28385,49.6025],[3.68331,49.33762],[4.07678,49.06679],[4.46424,48.79002],[4.8457,48.50729],[5.22117,48.21862],[5.59063,47.92399],[5.9541,47.62342],[6.31156,47.3169],[6.66303,47.00444],[7.0085,46.68602],[7.34797,46.36166],[7.68143,46.03134],[8.00891,45.69508],[8.33038,45.35287],[8.64585,45.00471],[8.95532,44.6506],[9.2588,44.29055],[9.55627,43.92454],[9.84775,43.55259],[10.13322,43.17469],[10.4127,42.79084],[10.68618,42.40104],[10.95365,42.0053],[11.21513,41.6036],[11.47061,41.19596],[11.7201,40.78237],[11.96358,40.36283],[12.20106,39.93734],[12.43254,39.5059],[12.65803,39.06852],[12.87751,38.62518],[13.091,38.1759]]},"properties":{"feature_type":"od_flow","city":"London","country":"United Kingdom","scenario":"cheapest","diaspora_count":44201,"diaspora_measure":"Sicilian AIRE stock (country)","available":true,"search_city":"London","departure_airport":"LCY","access_mode":null,"access_h":0.0,"access_rt_eur":0.0,"offpeak_note":null,"gateway":"PMO","flight_route":"LCY-PMO","flight_carrier":"ITA","flight_stops":1,"flight_outbound_h":8.5,"flight_rt_eur":229,"last_mile_mode":"bus","last_mile_h":2.92,"last_mile_rt_eur":35.0,"door_to_door_rt_h":28.3,"total_rt_cost_eur":264,"offpeak_flight_rt_eur":163.0,"price_surge_pct":40.0,"peak_price_level":"typical","net_annual_eur":50219,"net_monthly_eur":4185.0,"pay_share_pct":6.3}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[-0.1278,51.5074],[0.37526,51.28971],[0.872,51.06519],[1.36243,50.83383],[1.84654,50.59563],[2.32432,50.3506],[2.79579,50.09872],[3.26095,49.84001],[3.71978,49.57447],[4.17229,49.30208],[4.61849,49.02286],[5.05837,48.7368],[5.49193,48.4439],[5.91917,48.14417],[6.3401,47.83759],[6.7547,47.52419],[7.16299,47.20394],[7.56496,46.87685],[7.96061,46.54293],[8.34994,46.20217],[8.73295,45.85458],[9.10965,45.50014],[9.48003,45.13887],[9.84409,44.77076],[10.20183,44.39582],[10.55325,44.01404],[10.89836,43.62541],[11.23714,43.22996],[11.56961,42.82766],[11.89576,42.41853],[12.21559,42.00256],[12.5291,41.57975],[12.8363,41.15011],[13.13718,40.71362],[13.43173,40.2703],[13.71997,39.82015],[14.0019,39.36315],[14.2775,38.89932],[14.54678,38.42865],[14.80975,37.95114],[15.0664,37.4668]]},"properties":{"feature_type":"od_flow","city":"London","country":"United Kingdom","scenario":"nonstop","diaspora_count":44201,"diaspora_measure":"Sicilian AIRE stock (country)","available":true,"search_city":"London","departure_airport":"STN","access_mode":null,"access_h":0.0,"access_rt_eur":0.0,"offpeak_note":null,"gateway":"CTA","flight_route":"STN-CTA","flight_carrier":"Ryanair","flight_stops":0,"flight_outbound_h":3.17,"flight_rt_eur":385,"last_mile_mode":"bus","last_mile_h":2.83,"last_mile_rt_eur":22.0,"door_to_door_rt_h":17.5,"total_rt_cost_eur":407,"offpeak_flight_rt_eur":83.0,"price_surge_pct":364.0,"peak_price_level":"high","net_annual_eur":50219,"net_monthly_eur":4185.0,"pay_share_pct":9.7}},{"type":"Feature","geometry":{"type":"Point","coordinates":[2.1686,41.3874]},"properties":{"feature_type":"origin","city":"Barcelona","country":"Spain","diaspora_count":23674,"diaspora_measure":"Sicilian AIRE stock (country)","net_annual_eur":24985,"net_monthly_eur":2082,"net_pay_source":"OECD Taxing Wages 2025, single, average wage","cheapest_available":true,"cheapest_search_city":"Barcelona","cheapest_departure_airport":"BCN","cheapest_access_mode":null,"cheapest_access_h":0.0,"cheapest_access_rt_eur":0.0,"cheapest_offpeak_note":null,"cheapest_gateway":"PMO","cheapest_flight_route":"BCN-PMO","cheapest_flight_carrier":"Wizz Air","cheapest_flight_stops":0,"cheapest_flight_outbound_h":1.83,"cheapest_flight_rt_eur":117,"cheapest_last_mile_mode":"bus","cheapest_last_mile_h":2.92,"cheapest_last_mile_rt_eur":35.0,"cheapest_door_to_door_rt_h":15.0,"cheapest_total_rt_cost_eur":152,"cheapest_offpeak_flight_rt_eur":38.0,"cheapest_price_surge_pct":208.0,"cheapest_peak_price_level":"typical","cheapest_pay_share_pct":7.3,"nonstop_available":true,"nonstop_search_city":"Barcelona","nonstop_departure_airport":"BCN","nonstop_access_mode":null,"nonstop_access_h":0.0,"nonstop_access_rt_eur":0.0,"nonstop_offpeak_note":null,"nonstop_gateway":"PMO","nonstop_flight_route":"BCN-PMO","nonstop_flight_carrier":"Wizz Air","nonstop_flight_stops":0,"nonstop_flight_outbound_h":1.83,"nonstop_flight_rt_eur":117,"nonstop_last_mile_mode":"bus","nonstop_last_mile_h":2.92,"nonstop_last_mile_rt_eur":35.0,"nonstop_door_to_door_rt_h":15.0,"nonstop_total_rt_cost_eur":152,"nonstop_offpeak_flight_rt_eur":38.0,"nonstop_price_surge_pct":208.0,"nonstop_peak_price_level":"typical","nonstop_pay_share_pct":7.3,"nonstop_premium_eur":0.0,"hours_saved":0.0,"eur_per_hour_saved":null}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[2.1686,41.3874],[2.46984,41.40296],[2.76964,41.4136],[3.06799,41.41932],[3.36489,41.42014],[3.66035,41.41603],[3.95437,41.40701],[4.24694,41.39308],[4.53806,41.37423],[4.82774,41.35047],[5.11598,41.32179],[5.40277,41.28819],[5.68811,41.24968],[5.97201,41.20626],[6.25446,41.15792],[6.53547,41.10466],[6.81503,41.0465],[7.09315,40.98341],[7.36982,40.91541],[7.64505,40.8425],[7.91883,40.76467],[8.19117,40.68192],[8.46206,40.59426],[8.73151,40.50169],[8.99951,40.4042],[9.26607,40.30179],[9.53118,40.19447],[9.79485,40.08223],[10.05707,39.96508],[10.31785,39.84302],[10.57718,39.71604],[10.83506,39.58414],[11.0915,39.44733],[11.3465,39.3056],[11.60005,39.15896],[11.85215,39.00741],[12.10281,38.85094],[12.35203,38.68955],[12.5998,38.52325],[12.84612,38.35203],[13.091,38.1759]]},"properties":{"feature_type":"od_flow","city":"Barcelona","country":"Spain","scenario":"cheapest","diaspora_count":23674,"diaspora_measure":"Sicilian AIRE stock (country)","available":true,"search_city":"Barcelona","departure_airport":"BCN","access_mode":null,"access_h":0.0,"access_rt_eur":0.0,"offpeak_note":null,"gateway":"PMO","flight_route":"BCN-PMO","flight_carrier":"Wizz Air","flight_stops":0,"flight_outbound_h":1.83,"flight_rt_eur":117,"last_mile_mode":"bus","last_mile_h":2.92,"last_mile_rt_eur":35.0,"door_to_door_rt_h":15.0,"total_rt_cost_eur":152,"offpeak_flight_rt_eur":38.0,"price_surge_pct":208.0,"peak_price_level":"typical","net_annual_eur":24985,"net_monthly_eur":2082.0,"pay_share_pct":7.3}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[2.1686,41.3874],[2.46984,41.40296],[2.76964,41.4136],[3.06799,41.41932],[3.36489,41.42014],[3.66035,41.41603],[3.95437,41.40701],[4.24694,41.39308],[4.53806,41.37423],[4.82774,41.35047],[5.11598,41.32179],[5.40277,41.28819],[5.68811,41.24968],[5.97201,41.20626],[6.25446,41.15792],[6.53547,41.10466],[6.81503,41.0465],[7.09315,40.98341],[7.36982,40.91541],[7.64505,40.8425],[7.91883,40.76467],[8.19117,40.68192],[8.46206,40.59426],[8.73151,40.50169],[8.99951,40.4042],[9.26607,40.30179],[9.53118,40.19447],[9.79485,40.08223],[10.05707,39.96508],[10.31785,39.84302],[10.57718,39.71604],[10.83506,39.58414],[11.0915,39.44733],[11.3465,39.3056],[11.60005,39.15896],[11.85215,39.00741],[12.10281,38.85094],[12.35203,38.68955],[12.5998,38.52325],[12.84612,38.35203],[13.091,38.1759]]},"properties":{"feature_type":"od_flow","city":"Barcelona","country":"Spain","scenario":"nonstop","diaspora_count":23674,"diaspora_measure":"Sicilian AIRE stock (country)","available":true,"search_city":"Barcelona","departure_airport":"BCN","access_mode":null,"access_h":0.0,"access_rt_eur":0.0,"offpeak_note":null,"gateway":"PMO","flight_route":"BCN-PMO","flight_carrier":"Wizz Air","flight_stops":0,"flight_outbound_h":1.83,"flight_rt_eur":117,"last_mile_mode":"bus","last_mile_h":2.92,"last_mile_rt_eur":35.0,"door_to_door_rt_h":15.0,"total_rt_cost_eur":152,"offpeak_flight_rt_eur":38.0,"price_surge_pct":208.0,"peak_price_level":"typical","net_annual_eur":24985,"net_monthly_eur":2082.0,"pay_share_pct":7.3}},{"type":"Feature","geometry":{"type":"Point","coordinates":[-3.7038,40.4168]},"properties":{"feature_type":"origin","city":"Madrid","country":"Spain","diaspora_count":23674,"diaspora_measure":"Sicilian AIRE stock (country)","net_annual_eur":24985,"net_monthly_eur":2082,"net_pay_source":"OECD Taxing Wages 2025, single, average wage","cheapest_available":true,"cheapest_search_city":"Madrid","cheapest_departure_airport":"MAD","cheapest_access_mode":null,"cheapest_access_h":0.0,"cheapest_access_rt_eur":0.0,"cheapest_offpeak_note":null,"cheapest_gateway":"PMO","cheapest_flight_route":"MAD-PMO","cheapest_flight_carrier":"Ryanair","cheapest_flight_stops":0,"cheapest_flight_outbound_h":2.5,"cheapest_flight_rt_eur":191,"cheapest_last_mile_mode":"bus","cheapest_last_mile_h":2.92,"cheapest_last_mile_rt_eur":35.0,"cheapest_door_to_door_rt_h":16.3,"cheapest_total_rt_cost_eur":226,"cheapest_offpeak_flight_rt_eur":199.0,"cheapest_price_surge_pct":-4.0,"cheapest_peak_price_level":"typical","cheapest_pay_share_pct":10.9,"nonstop_available":true,"nonstop_search_city":"Madrid","nonstop_departure_airport":"MAD","nonstop_access_mode":null,"nonstop_access_h":0.0,"nonstop_access_rt_eur":0.0,"nonstop_offpeak_note":null,"nonstop_gateway":"PMO","nonstop_flight_route":"MAD-PMO","nonstop_flight_carrier":"Ryanair","nonstop_flight_stops":0,"nonstop_flight_outbound_h":2.5,"nonstop_flight_rt_eur":191,"nonstop_last_mile_mode":"bus","nonstop_last_mile_h":2.92,"nonstop_last_mile_rt_eur":35.0,"nonstop_door_to_door_rt_h":16.3,"nonstop_total_rt_cost_eur":226,"nonstop_offpeak_flight_rt_eur":null,"nonstop_price_surge_pct":null,"nonstop_peak_price_level":"typical","nonstop_pay_share_pct":10.9,"nonstop_premium_eur":0.0,"hours_saved":0.0,"eur_per_hour_saved":null}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[-3.7038,40.4168],[-3.26427,40.50815],[-2.82574,40.59195],[-2.38822,40.66818],[-1.95171,40.73686],[-1.51621,40.79798],[-1.08172,40.85155],[-0.64824,40.89755],[-0.21576,40.936],[0.2157,40.96689],[0.64616,40.99022],[1.07561,41.006],[1.50405,41.01422],[1.93149,41.01488],[2.35791,41.00798],[2.78333,40.99352],[3.20773,40.97151],[3.63113,40.94194],[4.05352,40.90481],[4.47491,40.86013],[4.89528,40.80788],[5.31465,40.74808],[5.733,40.68072],[6.15035,40.60581],[6.56669,40.52333],[6.98203,40.4333],[7.39635,40.33571],[7.80967,40.23056],[8.22197,40.11786],[8.63327,39.99759],[9.04356,39.86977],[9.45284,39.7344],[9.86112,39.59146],[10.26838,39.44097],[10.67464,39.28292],[11.07989,39.11731],[11.48413,38.94414],[11.88736,38.76342],[12.28958,38.57514],[12.69079,38.3793],[13.091,38.1759]]},"properties":{"feature_type":"od_flow","city":"Madrid","country":"Spain","scenario":"cheapest","diaspora_count":23674,"diaspora_measure":"Sicilian AIRE stock (country)","available":true,"search_city":"Madrid","departure_airport":"MAD","access_mode":null,"access_h":0.0,"access_rt_eur":0.0,"offpeak_note":null,"gateway":"PMO","flight_route":"MAD-PMO","flight_carrier":"Ryanair","flight_stops":0,"flight_outbound_h":2.5,"flight_rt_eur":191,"last_mile_mode":"bus","last_mile_h":2.92,"last_mile_rt_eur":35.0,"door_to_door_rt_h":16.3,"total_rt_cost_eur":226,"offpeak_flight_rt_eur":199.0,"price_surge_pct":-4.0,"peak_price_level":"typical","net_annual_eur":24985,"net_monthly_eur":2082.0,"pay_share_pct":10.9}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[-3.7038,40.4168],[-3.26427,40.50815],[-2.82574,40.59195],[-2.38822,40.66818],[-1.95171,40.73686],[-1.51621,40.79798],[-1.08172,40.85155],[-0.64824,40.89755],[-0.21576,40.936],[0.2157,40.96689],[0.64616,40.99022],[1.07561,41.006],[1.50405,41.01422],[1.93149,41.01488],[2.35791,41.00798],[2.78333,40.99352],[3.20773,40.97151],[3.63113,40.94194],[4.05352,40.90481],[4.47491,40.86013],[4.89528,40.80788],[5.31465,40.74808],[5.733,40.68072],[6.15035,40.60581],[6.56669,40.52333],[6.98203,40.4333],[7.39635,40.33571],[7.80967,40.23056],[8.22197,40.11786],[8.63327,39.99759],[9.04356,39.86977],[9.45284,39.7344],[9.86112,39.59146],[10.26838,39.44097],[10.67464,39.28292],[11.07989,39.11731],[11.48413,38.94414],[11.88736,38.76342],[12.28958,38.57514],[12.69079,38.3793],[13.091,38.1759]]},"properties":{"feature_type":"od_flow","city":"Madrid","country":"Spain","scenario":"nonstop","diaspora_count":23674,"diaspora_measure":"Sicilian AIRE stock (country)","available":true,"search_city":"Madrid","departure_airport":"MAD","access_mode":null,"access_h":0.0,"access_rt_eur":0.0,"offpeak_note":null,"gateway":"PMO","flight_route":"MAD-PMO","flight_carrier":"Ryanair","flight_stops":0,"flight_outbound_h":2.5,"flight_rt_eur":191,"last_mile_mode":"bus","last_mile_h":2.92,"last_mile_rt_eur":35.0,"door_to_door_rt_h":16.3,"total_rt_cost_eur":226,"offpeak_flight_rt_eur":null,"price_surge_pct":null,"peak_price_level":"typical","net_annual_eur":24985,"net_monthly_eur":2082.0,"pay_share_pct":10.9}},{"type":"Feature","geometry":{"type":"Point","coordinates":[9.19,45.4642]},"properties":{"feature_type":"origin","city":"Milan","country":"Italy","diaspora_count":759,"diaspora_measure":"Est. 2025 Agrigento->region transfers (flow)","net_annual_eur":26118,"net_monthly_eur":2176,"net_pay_source":"OECD Taxing Wages 2025, single, average wage","cheapest_available":true,"cheapest_search_city":"Milan","cheapest_departure_airport":"MXP","cheapest_access_mode":null,"cheapest_access_h":0.0,"cheapest_access_rt_eur":0.0,"cheapest_offpeak_note":null,"cheapest_gateway":"PMO","cheapest_flight_route":"MXP-PMO","cheapest_flight_carrier":"Wizz Air","cheapest_flight_stops":0,"cheapest_flight_outbound_h":1.83,"cheapest_flight_rt_eur":137,"cheapest_last_mile_mode":"bus","cheapest_last_mile_h":2.92,"cheapest_last_mile_rt_eur":35.0,"cheapest_door_to_door_rt_h":15.0,"cheapest_total_rt_cost_eur":172,"cheapest_offpeak_flight_rt_eur":31.0,"cheapest_price_surge_pct":342.0,"cheapest_peak_price_level":"typical","cheapest_pay_share_pct":7.9,"nonstop_available":true,"nonstop_search_city":"Milan","nonstop_departure_airport":"MXP","nonstop_access_mode":null,"nonstop_access_h":0.0,"nonstop_access_rt_eur":0.0,"nonstop_offpeak_note":null,"nonstop_gateway":"PMO","nonstop_flight_route":"MXP-PMO","nonstop_flight_carrier":"Wizz Air","nonstop_flight_stops":0,"nonstop_flight_outbound_h":1.83,"nonstop_flight_rt_eur":137,"nonstop_last_mile_mode":"bus","nonstop_last_mile_h":2.92,"nonstop_last_mile_rt_eur":35.0,"nonstop_door_to_door_rt_h":15.0,"nonstop_total_rt_cost_eur":172,"nonstop_offpeak_flight_rt_eur":31.0,"nonstop_price_surge_pct":342.0,"nonstop_peak_price_level":"typical","nonstop_pay_share_pct":7.9,"nonstop_premium_eur":0.0,"hours_saved":0.0,"eur_per_hour_saved":null}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[9.19,45.4642],[9.35148,45.31622],[9.50968,45.16649],[9.6646,45.015],[9.81624,44.86176],[9.9646,44.70676],[10.10968,44.55001],[10.25148,44.3915],[10.39001,44.23124],[10.52525,44.06922],[10.65721,43.90544],[10.78589,43.73991],[10.9113,43.57263],[11.03342,43.40358],[11.15226,43.23279],[11.26783,43.06023],[11.38011,42.88593],[11.48911,42.70986],[11.59484,42.53204],[11.69728,42.35247],[11.79645,42.17114],[11.89233,41.98805],[11.98494,41.80321],[12.07426,41.61662],[12.16031,41.42827],[12.24308,41.23816],[12.32256,41.0463],[12.39877,40.85268],[12.4717,40.65731],[12.54134,40.46018],[12.60771,40.26129],[12.6708,40.06065],[12.73061,39.85826],[12.78713,39.65411],[12.84038,39.4482],[12.89035,39.24054],[12.93704,39.03112],[12.98045,38.81995],[13.02058,38.60702],[13.05743,38.39234],[13.091,38.1759]]},"properties":{"feature_type":"od_flow","city":"Milan","country":"Italy","scenario":"cheapest","diaspora_count":759,"diaspora_measure":"Est. 2025 Agrigento->region transfers (flow)","available":true,"search_city":"Milan","departure_airport":"MXP","access_mode":null,"access_h":0.0,"access_rt_eur":0.0,"offpeak_note":null,"gateway":"PMO","flight_route":"MXP-PMO","flight_carrier":"Wizz Air","flight_stops":0,"flight_outbound_h":1.83,"flight_rt_eur":137,"last_mile_mode":"bus","last_mile_h":2.92,"last_mile_rt_eur":35.0,"door_to_door_rt_h":15.0,"total_rt_cost_eur":172,"offpeak_flight_rt_eur":31.0,"price_surge_pct":342.0,"peak_price_level":"typical","net_annual_eur":26118,"net_monthly_eur":2176.0,"pay_share_pct":7.9}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[9.19,45.4642],[9.35148,45.31622],[9.50968,45.16649],[9.6646,45.015],[9.81624,44.86176],[9.9646,44.70676],[10.10968,44.55001],[10.25148,44.3915],[10.39001,44.23124],[10.52525,44.06922],[10.65721,43.90544],[10.78589,43.73991],[10.9113,43.57263],[11.03342,43.40358],[11.15226,43.23279],[11.26783,43.06023],[11.38011,42.88593],[11.48911,42.70986],[11.59484,42.53204],[11.69728,42.35247],[11.79645,42.17114],[11.89233,41.98805],[11.98494,41.80321],[12.07426,41.61662],[12.16031,41.42827],[12.24308,41.23816],[12.32256,41.0463],[12.39877,40.85268],[12.4717,40.65731],[12.54134,40.46018],[12.60771,40.26129],[12.6708,40.06065],[12.73061,39.85826],[12.78713,39.65411],[12.84038,39.4482],[12.89035,39.24054],[12.93704,39.03112],[12.98045,38.81995],[13.02058,38.60702],[13.05743,38.39234],[13.091,38.1759]]},"properties":{"feature_type":"od_flow","city":"Milan","country":"Italy","scenario":"nonstop","diaspora_count":759,"diaspora_measure":"Est. 2025 Agrigento->region transfers (flow)","available":true,"search_city":"Milan","departure_airport":"MXP","access_mode":null,"access_h":0.0,"access_rt_eur":0.0,"offpeak_note":null,"gateway":"PMO","flight_route":"MXP-PMO","flight_carrier":"Wizz Air","flight_stops":0,"flight_outbound_h":1.83,"flight_rt_eur":137,"last_mile_mode":"bus","last_mile_h":2.92,"last_mile_rt_eur":35.0,"door_to_door_rt_h":15.0,"total_rt_cost_eur":172,"offpeak_flight_rt_eur":31.0,"price_surge_pct":342.0,"peak_price_level":"typical","net_annual_eur":26118,"net_monthly_eur":2176.0,"pay_share_pct":7.9}},{"type":"Feature","geometry":{"type":"Point","coordinates":[7.6869,45.0703]},"properties":{"feature_type":"origin","city":"Turin","country":"Italy","diaspora_count":340,"diaspora_measure":"Est. 2025 Agrigento->region transfers (flow)","net_annual_eur":26118,"net_monthly_eur":2176,"net_pay_source":"OECD Taxing Wages 2025, single, average wage","cheapest_available":true,"cheapest_search_city":"Turin","cheapest_departure_airport":"TRN","cheapest_access_mode":null,"cheapest_access_h":0.0,"cheapest_access_rt_eur":0.0,"cheapest_offpeak_note":null,"cheapest_gateway":"CTA","cheapest_flight_route":"TRN-CTA","cheapest_flight_carrier":"Ryanair","cheapest_flight_stops":0,"cheapest_flight_outbound_h":1.92,"cheapest_flight_rt_eur":148,"cheapest_last_mile_mode":"bus","cheapest_last_mile_h":2.83,"cheapest_last_mile_rt_eur":22.0,"cheapest_door_to_door_rt_h":15.0,"cheapest_total_rt_cost_eur":170,"cheapest_offpeak_flight_rt_eur":35.0,"cheapest_price_surge_pct":323.0,"cheapest_peak_price_level":"typical","cheapest_pay_share_pct":7.8,"nonstop_available":true,"nonstop_search_city":"Turin","nonstop_departure_airport":"TRN","nonstop_access_mode":null,"nonstop_access_h":0.0,"nonstop_access_rt_eur":0.0,"nonstop_offpeak_note":null,"nonstop_gateway":"CTA","nonstop_flight_route":"TRN-CTA","nonstop_flight_carrier":"Ryanair","nonstop_flight_stops":0,"nonstop_flight_outbound_h":1.92,"nonstop_flight_rt_eur":148,"nonstop_last_mile_mode":"bus","nonstop_last_mile_h":2.83,"nonstop_last_mile_rt_eur":22.0,"nonstop_door_to_door_rt_h":15.0,"nonstop_total_rt_cost_eur":170,"nonstop_offpeak_flight_rt_eur":35.0,"nonstop_price_surge_pct":323.0,"nonstop_peak_price_level":"typical","nonstop_pay_share_pct":7.8,"nonstop_premium_eur":0.0,"hours_saved":0.0,"eur_per_hour_saved":null}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[7.6869,45.0703],[7.93811,44.94497],[8.18589,44.81631],[8.43026,44.68434],[8.6712,44.54905],[8.90873,44.41043],[9.14283,44.26849],[9.3735,44.12324],[9.60076,43.97466],[9.8246,43.82276],[10.04501,43.66754],[10.262,43.509],[10.47557,43.34714],[10.68572,43.18196],[10.89245,43.01346],[11.09576,42.84163],[11.29564,42.66649],[11.49211,42.48802],[11.68515,42.30624],[11.87477,42.12113],[12.06097,41.93271],[12.24374,41.74096],[12.4231,41.54589],[12.59903,41.3475],[12.77154,41.14579],[12.94063,40.94076],[13.1063,40.73241],[13.26855,40.52073],[13.42737,40.30574],[13.58278,40.08743],[13.73476,39.86579],[13.88332,39.64084],[14.02846,39.41256],[14.17018,39.18096],[14.30848,38.94604],[14.44335,38.70781],[14.5748,38.46625],[14.70283,38.22137],[14.82744,37.97316],[14.94863,37.72164],[15.0664,37.4668]]},"properties":{"feature_type":"od_flow","city":"Turin","country":"Italy","scenario":"cheapest","diaspora_count":340,"diaspora_measure":"Est. 2025 Agrigento->region transfers (flow)","available":true,"search_city":"Turin","departure_airport":"TRN","access_mode":null,"access_h":0.0,"access_rt_eur":0.0,"offpeak_note":null,"gateway":"CTA","flight_route":"TRN-CTA","flight_carrier":"Ryanair","flight_stops":0,"flight_outbound_h":1.92,"flight_rt_eur":148,"last_mile_mode":"bus","last_mile_h":2.83,"last_mile_rt_eur":22.0,"door_to_door_rt_h":15.0,"total_rt_cost_eur":170,"offpeak_flight_rt_eur":35.0,"price_surge_pct":323.0,"peak_price_level":"typical","net_annual_eur":26118,"net_monthly_eur":2176.0,"pay_share_pct":7.8}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[7.6869,45.0703],[7.93811,44.94497],[8.18589,44.81631],[8.43026,44.68434],[8.6712,44.54905],[8.90873,44.41043],[9.14283,44.26849],[9.3735,44.12324],[9.60076,43.97466],[9.8246,43.82276],[10.04501,43.66754],[10.262,43.509],[10.47557,43.34714],[10.68572,43.18196],[10.89245,43.01346],[11.09576,42.84163],[11.29564,42.66649],[11.49211,42.48802],[11.68515,42.30624],[11.87477,42.12113],[12.06097,41.93271],[12.24374,41.74096],[12.4231,41.54589],[12.59903,41.3475],[12.77154,41.14579],[12.94063,40.94076],[13.1063,40.73241],[13.26855,40.52073],[13.42737,40.30574],[13.58278,40.08743],[13.73476,39.86579],[13.88332,39.64084],[14.02846,39.41256],[14.17018,39.18096],[14.30848,38.94604],[14.44335,38.70781],[14.5748,38.46625],[14.70283,38.22137],[14.82744,37.97316],[14.94863,37.72164],[15.0664,37.4668]]},"properties":{"feature_type":"od_flow","city":"Turin","country":"Italy","scenario":"nonstop","diaspora_count":340,"diaspora_measure":"Est. 2025 Agrigento->region transfers (flow)","available":true,"search_city":"Turin","departure_airport":"TRN","access_mode":null,"access_h":0.0,"access_rt_eur":0.0,"offpeak_note":null,"gateway":"CTA","flight_route":"TRN-CTA","flight_carrier":"Ryanair","flight_stops":0,"flight_outbound_h":1.92,"flight_rt_eur":148,"last_mile_mode":"bus","last_mile_h":2.83,"last_mile_rt_eur":22.0,"door_to_door_rt_h":15.0,"total_rt_cost_eur":170,"offpeak_flight_rt_eur":35.0,"price_surge_pct":323.0,"peak_price_level":"typical","net_annual_eur":26118,"net_monthly_eur":2176.0,"pay_share_pct":7.8}},{"type":"Feature","geometry":{"type":"Point","coordinates":[12.4964,41.9028]},"properties":{"feature_type":"origin","city":"Rome","country":"Italy","diaspora_count":282,"diaspora_measure":"Est. 2025 Agrigento->region transfers (flow)","net_annual_eur":26118,"net_monthly_eur":2176,"net_pay_source":"OECD Taxing Wages 2025, single, average wage","cheapest_available":true,"cheapest_search_city":"Rome","cheapest_departure_airport":"FCO","cheapest_access_mode":null,"cheapest_access_h":0.0,"cheapest_access_rt_eur":0.0,"cheapest_offpeak_note":null,"cheapest_gateway":"CTA","cheapest_flight_route":"FCO-CTA","cheapest_flight_carrier":"Wizz Air","cheapest_flight_stops":0,"cheapest_flight_outbound_h":1.42,"cheapest_flight_rt_eur":116,"cheapest_last_mile_mode":"bus","cheapest_last_mile_h":2.83,"cheapest_last_mile_rt_eur":22.0,"cheapest_door_to_door_rt_h":14.0,"cheapest_total_rt_cost_eur":138,"cheapest_offpeak_flight_rt_eur":30.0,"cheapest_price_surge_pct":287.0,"cheapest_peak_price_level":"high","cheapest_pay_share_pct":6.3,"nonstop_available":true,"nonstop_search_city":"Rome","nonstop_departure_airport":"FCO","nonstop_access_mode":null,"nonstop_access_h":0.0,"nonstop_access_rt_eur":0.0,"nonstop_offpeak_note":null,"nonstop_gateway":"CTA","nonstop_flight_route":"FCO-CTA","nonstop_flight_carrier":"Wizz Air","nonstop_flight_stops":0,"nonstop_flight_outbound_h":1.42,"nonstop_flight_rt_eur":116,"nonstop_last_mile_mode":"bus","nonstop_last_mile_h":2.83,"nonstop_last_mile_rt_eur":22.0,"nonstop_door_to_door_rt_h":14.0,"nonstop_total_rt_cost_eur":138,"nonstop_offpeak_flight_rt_eur":30.0,"nonstop_price_surge_pct":287.0,"nonstop_peak_price_level":"high","nonstop_pay_share_pct":6.3,"nonstop_premium_eur":0.0,"hours_saved":0.0,"eur_per_hour_saved":null}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[12.4964,41.9028],[12.59958,41.81445],[12.70076,41.72495],[12.79994,41.63429],[12.89713,41.54247],[12.99232,41.44949],[13.08551,41.35536],[13.17671,41.26008],[13.26591,41.16363],[13.35312,41.06603],[13.43833,40.96728],[13.52154,40.86736],[13.60276,40.76629],[13.68198,40.66407],[13.75921,40.56068],[13.83444,40.45614],[13.90767,40.35045],[13.97891,40.2436],[14.04815,40.13559],[14.11539,40.02642],[14.18064,39.9161],[14.24389,39.80462],[14.30515,39.69199],[14.36441,39.5782],[14.42167,39.46325],[14.47694,39.34714],[14.53021,39.22988],[14.58148,39.11147],[14.63076,38.99189],[14.67804,38.87116],[14.72333,38.74927],[14.76662,38.62623],[14.80791,38.50203],[14.84721,38.37668],[14.88451,38.25016],[14.91982,38.12249],[14.95313,37.99367],[14.98444,37.86369],[15.01376,37.73255],[15.04108,37.60025],[15.0664,37.4668]]},"properties":{"feature_type":"od_flow","city":"Rome","country":"Italy","scenario":"cheapest","diaspora_count":282,"diaspora_measure":"Est. 2025 Agrigento->region transfers (flow)","available":true,"search_city":"Rome","departure_airport":"FCO","access_mode":null,"access_h":0.0,"access_rt_eur":0.0,"offpeak_note":null,"gateway":"CTA","flight_route":"FCO-CTA","flight_carrier":"Wizz Air","flight_stops":0,"flight_outbound_h":1.42,"flight_rt_eur":116,"last_mile_mode":"bus","last_mile_h":2.83,"last_mile_rt_eur":22.0,"door_to_door_rt_h":14.0,"total_rt_cost_eur":138,"offpeak_flight_rt_eur":30.0,"price_surge_pct":287.0,"peak_price_level":"high","net_annual_eur":26118,"net_monthly_eur":2176.0,"pay_share_pct":6.3}},{"type":"Feature","geometry":{"type":"LineString","coordinates":[[12.4964,41.9028],[12.59958,41.81445],[12.70076,41.72495],[12.79994,41.63429],[12.89713,41.54247],[12.99232,41.44949],[13.08551,41.35536],[13.17671,41.26008],[13.26591,41.16363],[13.35312,41.06603],[13.43833,40.96728],[13.52154,40.86736],[13.60276,40.76629],[13.68198,40.66407],[13.75921,40.56068],[13.83444,40.45614],[13.90767,40.35045],[13.97891,40.2436],[14.04815,40.13559],[14.11539,40.02642],[14.18064,39.9161],[14.24389,39.80462],[14.30515,39.69199],[14.36441,39.5782],[14.42167,39.46325],[14.47694,39.34714],[14.53021,39.22988],[14.58148,39.11147],[14.63076,38.99189],[14.67804,38.87116],[14.72333,38.74927],[14.76662,38.62623],[14.80791,38.50203],[14.84721,38.37668],[14.88451,38.25016],[14.91982,38.12249],[14.95313,37.99367],[14.98444,37.86369],[15.01376,37.73255],[15.04108,37.60025],[15.0664,37.4668]]},"properties":{"feature_type":"od_flow","city":"Rome","country":"Italy","scenario":"nonstop","diaspora_count":282,"diaspora_measure":"Est. 2025 Agrigento->region transfers (flow)","available":true,"search_city":"Rome","departure_airport":"FCO","access_mode":null,"access_h":0.0,"access_rt_eur":0.0,"offpeak_note":null,"gateway":"CTA","flight_route":"FCO-CTA","flight_carrier":"Wizz Air","flight_stops":0,"flight_outbound_h":1.42,"flight_rt_eur":116,"last_mile_mode":"bus","last_mile_h":2.83,"last_mile_rt_eur":22.0,"door_to_door_rt_h":14.0,"total_rt_cost_eur":138,"offpeak_flight_rt_eur":30.0,"price_surge_pct":287.0,"peak_price_level":"high","net_annual_eur":26118,"net_monthly_eur":2176.0,"pay_share_pct":6.3}}]},"assumptions":{"airport_buffer_h":2.0,"arrival_wait_h":0.75,"net_pay_year":2025},"history":{"Brussels|PMO|peak":{"series":[246,264,246,246,266,283,248,248,248,248,248,248,248,303,258,267,267,258,258,242,252,262,330,307,307,288,307,307,307,307,318,330,307,330,322,313,322,322,330,330,276,276,355,276,276,258,276,276,258,258,258,276,276,276,276,258,258,258,258,258,258,258],"current_price_eur":258,"typical_low_eur":185,"typical_high_eur":400,"price_level":"typical"},"Brussels|PMO|offpeak":{"series":[180,180,180,180,173,173,173,178,178,178,181,181,182,180,180,180,180,191,191,186,186,180,180,179,179,180,188,176,176,176,180,180,180,188,188,188,188,188,179,195,195,209,211,202,202,202,201,201,201,211,202,202,202,211,201,201,201,205,205,205,201,201],"current_price_eur":201,"typical_low_eur":175,"typical_high_eur":210,"price_level":"typical"},"Brussels|CTA|peak":{"series":[300,300,300,300,277,277,277,277,277,242,242,329,304,304,329,257,280,309,329,308,288,261,371,301,301,342,340,357,358,364,342,358,342,335,335,335,312,328,320,345,381,388,345,385,438,411,376,405,440,434,434,434,475,470,447,410,405,405,405,443,447,483],"current_price_eur":483,"typical_low_eur":190,"typical_high_eur":480,"price_level":"high"},"Brussels|CTA|offpeak":{"series":[196,196,196,190,192,192,198,199,199,199,199,199,198,198,192,192,192,192,192,196,196,203,203,196,196,203,203,202,202,202,202,202,202,202,196,196,196,196,176,176,176,183,183,183,183,182,182,182,183,183,183,182,183,182,182,182,186,186,186,182,182,182],"current_price_eur":182,"typical_low_eur":175,"typical_high_eur":210,"price_level":"typical"},"Zurich|PMO|peak":{"series":[260,258,282,281,283,273,274,285,282,285,300,299,263,286,285,301,285,300,301,268,306,310,316,312,314,313,313,314,314,317,320,340,339,339,353,365,365,365,366,398,395,395,395,318,396,355,321,319,374,356,381,414,367,362,362,336,360,367,366,362,471,443],"current_price_eur":443,"typical_low_eur":175,"typical_high_eur":400,"price_level":"high"},"Zurich|PMO|offpeak":{"series":[174,172,174,174,176,176,177,177,175,177,176,176,177,178,177,177,177,177,177,181,182,181,181,177,177,182,182,182,182,181,183,181,181,181,181,181,181,181,181,181,181,181,181,181,182,182,183,182,182,182,182,182,181,181,181,181,181,181,180,180,180,180],"current_price_eur":180,"typical_low_eur":145,"typical_high_eur":205,"price_level":"typical"},"Zurich|CTA|peak":{"series":[295,292,321,321,305,306,285,285,309,286,285,297,296,315,298,324,298,324,325,327,329,290,327,328,356,355,356,355,371,352,356,367,366,398,366,430,430,430,429,428,434,436,436,437,432,439,426,424,420,424,425,424,476,459,458,450,450,458,457,457,471,510],"current_price_eur":510,"typical_low_eur":195,"typical_high_eur":510,"price_level":"typical"},"Zurich|CTA|offpeak":{"series":[175,173,175,175,177,177,178,178,176,178,178,178,178,179,178,178,178,178,179,183,183,182,182,183,184,184,184,183,183,182,183,182,182,182,182,182,182,182,182,182,182,182,182,182,183,183,184,183,183,183,183,183,182,182,182,182,182,182,181,181,181,181],"current_price_eur":181,"typical_low_eur":155,"typical_high_eur":205,"price_level":"typical"},"Paris|PMO|peak":{"series":[209,209,209,209,211,211,211,211,211,211,211,211,211,211,211,211,211,205,211,216,216,216,216,216,216,216,216,216,216,216,216,216,216,216,215,215,215,215,229,216,214,214,214,214,214,214,214,214,214,214,214,214,214,214,214,214,214,214,214,214,214,214],"current_price_eur":214,"typical_low_eur":155,"typical_high_eur":265,"price_level":"typical"},"Paris|PMO|offpeak":{"series":[181,181,181,178,174,174,174,179,179,179,179,179,180,180,180,180,180,180,180,182,176,176,176,175,171,171,171,176,176,176,180,180,180,184,184,184,184,184,180,180,180,180,180,176,176,176,176,176,180,184,176,176,184,184,188,192,192,192,192,192,196,202],"current_price_eur":202,"typical_low_eur":145,"typical_high_eur":195,"price_level":"high"},"Paris|CTA|peak":{"series":[223,223,223,224,212,212,212,199,219,219,224,225,224,224,224,234,224,224,224,230,217,217,217,217,217,229,230,229,238,228,228,229,239,277,252,227,227,216,216,220,220,231,231,241,241,228,229,229,239,229,229,239,249,239,239,249,249,239,239,239,239,252],"current_price_eur":252,"typical_low_eur":130,"typical_high_eur":265,"price_level":"typical"},"Paris|CTA|offpeak":{"series":[175,178,178,178,175,175,175,175,175,175,175,175,175,175,175,175,175,175,175,174,174,174,174,166,172,172,172,171,171,171,171,171,171,171,171,166,166,171,171,171,168,168,168,168,178,178,178,178,178,178,178,182,182,182,187,187,187,183,183,183,183,170],"current_price_eur":170,"typical_low_eur":155,"typical_high_eur":205,"price_level":"typical"},"London|PMO|peak":{"series":[269,269,269,270,272,271,272,272,272,273,272,273,273,273,273,273,226,226,227,231,231,231,232,231,231,231,231,242,242,243,242,242,242,243,243,243,243,254,254,254,241,239,216,228,216,229,229,216,216,229,229,216,229,229,229,229,229,229,228,229,229,229],"current_price_eur":229,"typical_low_eur":115,"typical_high_eur":325,"price_level":"typical"},"London|PMO|offpeak":{"series":[175,175,174,165,165,168,171,171,171,172,177,178,177,178,178,177,178,178,178,182,175,175,176,167,167,161,161,161,161,162,180,180,183,183,184,184,184,184,164,163,163,162,158,154,155,155,155,155,163,163,164,163,163,164,163,163,163,163,163,163,163,163],"current_price_eur":163,"typical_low_eur":135,"typical_high_eur":230,"price_level":"typical"},"London|CTA|peak":{"series":[298,299,299,302,273,272,284,303,285,303,302,304,303,303,303,302,227,227,227,232,220,255,255,242,255,255,255,255,255,255,255,266,254,254,267,267,267,278,278,277,289,307,307,307,289,294,319,319,301,318,319,320,338,356,320,356,337,356,402,320,320,385],"current_price_eur":385,"typical_low_eur":135,"typical_high_eur":355,"price_level":"high"},"London|CTA|offpeak":{"series":[106,106,101,103,104,104,104,104,104,104,104,103,103,104,104,103,106,105,97,76,76,78,78,78,83,83,83,82,82,71,73,83,99,102,102,102,102,102,103,102,102,104,105,101,97,97,107,98,93,95,95,95,90,92,92,92,85,85,85,85,86,83],"current_price_eur":83,"typical_low_eur":125,"typical_high_eur":225,"price_level":"low"},"Barcelona|PMO|peak":{"series":[105,93,93,90,90,86,86,86,86,100,90,93,93,96,100,93,107,114,109,112,117,123,113,126,126,126,138,138,144,164,126,139,136,148,150,153,160,110,140,160,148,140,139,148,147,143,142,140,144,139,130,139,136,136,131,131,136,104,102,102,120,117],"current_price_eur":117,"typical_low_eur":50,"typical_high_eur":165,"price_level":"typical"},"Barcelona|PMO|offpeak":{"series":[62,62,62,62,62,62,62,56,56,56,66,61,61,61,61,61,61,61,54,54,54,54,54,54,55,55,55,54,54,53,53,53,53,53,53,53,53,53,53,53,51,51,52,48,48,48,42,42,43,44,44,45,45,45,45,43,43,42,37,37,37,38],"current_price_eur":38,"typical_low_eur":40,"typical_high_eur":175,"price_level":"low"},"Barcelona|CTA|peak":{"series":[],"current_price_eur":228,"typical_low_eur":110,"typical_high_eur":325,"price_level":"typical"},"Barcelona|CTA|offpeak":{"series":[68,68,65,65,65,65,65,65,65,65,65,65,65,65,65,59,59,64,59,59,59,59,65,65,65,64,64,64,64,64,64,69,64,64,64,64,64,64,64,63,63,63,68,68,73,73,68,73,73,77,77,77,77,77,77,77,73,73,73,73,58,77],"current_price_eur":77,"typical_low_eur":125,"typical_high_eur":185,"price_level":"low"},"Madrid|PMO|peak":{"series":[253,252,247,234,213,193,185,172,169,169,183,181,178,185,182,184,191,182,186,187,203,201,214,249,251,248,266,261,258,252,239,237,233,231,220,218,205,194,185,184,166,151,147,156,183,191,215,215,209,207,202,202,260,252,240,234,242,238,231,200,203,191],"current_price_eur":191,"typical_low_eur":95,"typical_high_eur":260,"price_level":"typical"},"Madrid|PMO|offpeak":{"series":[178,178,178,175,171,171,175,180,180,180,184,181,181,196,196,196,196,196,196,200,200,200,200,170,170,170,170,170,170,170,174,174,174,178,178,178,178,178,174,174,174,174,174,174,175,175,175,189,193,193,193,193,199,199,199,199,199,199,199,199,199,199],"current_price_eur":199,"typical_low_eur":105,"typical_high_eur":210,"price_level":"typical"},"Madrid|CTA|peak":{"series":[258,240,241,231,232,229,230,230,240,239,239,238,249,250,250,262,243,243,282,282,289,283,278,278,290,261,279,303,300,281,276,272,265,273,294,294,292,325,309,288,289,303,302,341,336,342,331,307,284,281,286,298,266,266,261,260,257,245,237,251,264,251],"current_price_eur":251,"typical_low_eur":95,"typical_high_eur":290,"price_level":"typical"},"Madrid|CTA|offpeak":{"series":[190,190,190,187,187,187,187,187,187,187,190,190,191,191,191,191,185,185,190,185,189,194,194,184,184,184,184,196,196,196,196,200,196,188,188,188,188,188,188,187,187,187,192,195,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200],"current_price_eur":200,"typical_low_eur":130,"typical_high_eur":225,"price_level":"typical"},"Milan|PMO|peak":{"series":[140,150,163,156,162,140,150,150,156,156,156,156,140,160,160,170,186,184,175,175,175,175,180,190,210,210,227,220,218,203,203,215,222,230,230,230,230,230,257,228,246,248,254,223,205,185,185,190,190,200,185,190,200,205,190,190,190,135,113,126,128,137],"current_price_eur":137,"typical_low_eur":35,"typical_high_eur":220,"price_level":"typical"},"Milan|PMO|offpeak":{"series":[36,35,35,36,36,36,40,40,40,40,39,39,40,40,40,40,39,39,40,40,40,40,40,39,39,37,39,40,39,38,38,38,38,38,38,38,36,36,36,36,33,33,36,37,37,37,35,35,35,38,36,36,36,36,35,34,34,34,32,32,32,31],"current_price_eur":31,"typical_low_eur":30,"typical_high_eur":55,"price_level":"typical"},"Milan|CTA|peak":{"series":[193,193,193,204,191,160,170,170,182,200,190,190,192,192,198,197,200,210,210,198,199,200,180,195,210,210,220,222,230,235,232,209,230,231,248,242,242,256,256,245,255,277,258,259,263,213,193,213,261,261,235,270,264,251,223,223,226,165,175,190,199,208],"current_price_eur":208,"typical_low_eur":40,"typical_high_eur":245,"price_level":"typical"},"Milan|CTA|offpeak":{"series":[45,44,44,45,45,45,45,45,45,40,44,44,45,45,45,45,44,45,45,45,40,45,45,49,43,40,42,43,43,42,42,40,40,39,42,43,43,48,49,47,47,47,48,48,42,43,37,37,39,46,41,43,43,43,40,37,37,37,32,32,32,32],"current_price_eur":32,"typical_low_eur":35,"typical_high_eur":70,"price_level":"low"},"Turin|PMO|peak":{"series":[248,245,244,254,271,251,249,246,231,200,199,197,197,224,218,180,170,170,180,189,202,218,189,192,188,204,190,190,207,196,190,185,185,200,220,220,210,233,231,231,224,225,223,234,240,200,220,220,240,238,211,210,256,260,255,251,247,183,169,151,163,168],"current_price_eur":168,"typical_low_eur":40,"typical_high_eur":255,"price_level":"typical"},"Turin|PMO|offpeak":{"series":[36,35,35,36,36,36,40,40,40,40,39,39,40,40,40,40,39,39,40,38,40,40,40,39,39,37,39,40,40,39,39,40,40,39,39,40,40,40,39,39,38,37,37,38,37,37,37,38,37,37,37,33,32,32,32,32,32,32,35,32,32,31],"current_price_eur":31,"typical_low_eur":35,"typical_high_eur":105,"price_level":"low"},"Turin|CTA|peak":{"series":[271,265,268,273,242,239,239,255,254,245,228,236,211,201,211,215,239,230,213,218,215,201,189,196,199,205,214,211,226,222,215,228,229,229,238,233,232,238,253,240,238,241,270,272,236,225,232,227,225,222,234,205,224,221,215,210,210,166,171,155,169,148],"current_price_eur":148,"typical_low_eur":40,"typical_high_eur":245,"price_level":"typical"},"Turin|CTA|offpeak":{"series":[40,39,39,40,44,50,50,50,45,45,39,39,40,40,40,40,39,39,40,38,42,42,42,42,42,44,44,43,42,42,41,40,40,40,40,40,40,40,40,41,39,39,40,40,39,39,38,38,40,42,42,42,39,39,37,37,37,37,37,35,39,35],"current_price_eur":35,"typical_low_eur":30,"typical_high_eur":85,"price_level":"typical"},"Rome|PMO|peak":{"series":[104,104,108,118,125,125,128,128,125,118,115,115,109,103,104,112,100,120,119,109,109,109,111,119,121,128,120,116,116,114,115,120,119,125,131,135,122,129,125,125,113,125,140,140,143,135,111,111,121,121,110,108,108,111,95,109,121,116,90,93,112,109],"current_price_eur":109,"typical_low_eur":40,"typical_high_eur":130,"price_level":"typical"},"Rome|PMO|offpeak":{"series":[54,58,58,58,58,55,55,55,55,55,49,49,49,49,49,49,49,50,50,48,48,49,49,49,49,42,41,41,40,42,42,42,44,45,45,47,46,46,46,46,45,44,43,42,41,41,40,37,40,37,37,37,37,37,37,36,35,34,35,35,35,35],"current_price_eur":35,"typical_low_eur":30,"typical_high_eur":65,"price_level":"typical"},"Rome|CTA|peak":{"series":[91,86,91,89,85,84,87,85,88,86,80,78,71,67,74,73,79,83,88,79,82,89,89,91,96,96,98,99,101,99,95,91,97,106,106,112,94,100,116,110,102,102,109,112,114,101,86,82,77,77,73,73,99,105,88,91,90,81,82,87,106,116],"current_price_eur":116,"typical_low_eur":35,"typical_high_eur":115,"price_level":"high"},"Rome|CTA|offpeak":{"series":[41,42,42,44,44,44,44,44,44,44,44,44,45,45,45,45,45,45,44,44,44,44,45,45,45,45,45,43,43,43,43,41,41,40,40,41,41,41,40,35,34,34,35,35,35,35,34,34,34,35,35,35,35,35,35,36,35,35,30,30,30,30],"current_price_eur":30,"typical_low_eur":30,"typical_high_eur":80,"price_level":"typical"},"Brussels (CRL)|CTA|peak":{"series":[],"current_price_eur":564,"typical_low_eur":80,"typical_high_eur":445,"price_level":"high"},"Brussels (CRL)|PMO|peak":{"series":[],"current_price_eur":371,"typical_low_eur":95,"typical_high_eur":355,"price_level":"high"},"Brussels (CRL)|CTA|offpeak":{"series":[],"current_price_eur":null,"typical_low_eur":null,"typical_high_eur":null,"price_level":null},"Brussels (CRL)|PMO|offpeak":{"series":[],"current_price_eur":null,"typical_low_eur":null,"typical_high_eur":null,"price_level":null}},"overland":{"Milan":{"mode":"Train + ferry","oneway_h":15.3,"transfers":4,"eur_low":117,"eur_high":218,"mode_key":"train","route":"Italo to Bologna → Frecciarossa to Villa S. Giovanni → ferry across the Strait → Intercity to Termini Imerese → regional to Agrigento","route_it":"Italo fino a Bologna → Frecciarossa fino a Villa S. Giovanni → traghetto sullo Stretto → Intercity fino a Termini Imerese → regionale per Agrigento","source":"Rome2Rio timetable for 12 Dec: 08:40 → 23:58. Fare range from the priced Intercity-on-ferry option.","source_it":"Orario Rome2Rio per il 12 dicembre: 08:40 → 23:58. Fascia di prezzo dell'opzione con Intercity imbarcato sul traghetto.","detail":"timetable","line":{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"LineString","coordinates":[[9.2042,45.4862],[11.3431,44.5058],[11.248,43.7764],[12.5017,41.901],[14.2725,40.853],[14.7724,40.675],[16.039,39.364],[16.238,38.918],[15.6358,38.2167],[15.556,38.187],[14.023,38.038],[13.696,37.984],[13.585,37.31]]},"properties":{"kind":"overland"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[9.2042,45.4862]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[11.3431,44.5058]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[11.248,43.7764]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[12.5017,41.901]},"properties":{"name":"Roma"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.2725,40.853]},"properties":{"name":"Napoli"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.7724,40.675]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.039,39.364]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.238,38.918]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.6358,38.2167]},"properties":{"name":"Villa S. Giovanni"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.556,38.187]},"properties":{"name":"Messina (ferry)"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.023,38.038]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[13.696,37.984]},"properties":{"name":""}}]}},"Turin":{"mode":"Bus + ferry","mode_key":"bus","oneway_h":26.58,"transfers":null,"eur_low":147,"eur_high":239,"route":"Fastest non-flying option Rome2Rio lists (bus), crossing the Strait of Messina by ferry.","route_it":"L'opzione più rapida senza aereo indicata da Rome2Rio (autobus), con attraversamento dello Stretto di Messina in traghetto.","source":"Rome2Rio route summary, 10 Dec 2026 (typical one-way range, not a specific timetable).","source_it":"Riepilogo percorsi Rome2Rio, 10 dicembre 2026 (fascia tipica a tratta, non un orario specifico).","detail":"summary","line":{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"LineString","coordinates":[[7.6869,45.0703],[11.3431,44.5058],[11.248,43.7764],[12.5017,41.901],[14.2725,40.853],[14.7724,40.675],[16.039,39.364],[16.238,38.918],[15.6358,38.2167],[15.556,38.187],[14.023,38.038],[13.696,37.984],[13.585,37.31]]},"properties":{"kind":"overland"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[7.6869,45.0703]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[11.3431,44.5058]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[11.248,43.7764]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[12.5017,41.901]},"properties":{"name":"Roma"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.2725,40.853]},"properties":{"name":"Napoli"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.7724,40.675]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.039,39.364]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.238,38.918]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.6358,38.2167]},"properties":{"name":"Villa S. Giovanni"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.556,38.187]},"properties":{"name":"Messina (ferry)"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.023,38.038]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[13.696,37.984]},"properties":{"name":""}}]}},"Rome":{"mode":"Train + ferry","mode_key":"train","oneway_h":13.48,"transfers":null,"eur_low":96,"eur_high":193,"route":"Fastest non-flying option Rome2Rio lists (train), crossing the Strait of Messina by ferry.","route_it":"L'opzione più rapida senza aereo indicata da Rome2Rio (treno), con attraversamento dello Stretto di Messina in traghetto.","source":"Rome2Rio route summary, 10 Dec 2026 (typical one-way range, not a specific timetable).","source_it":"Riepilogo percorsi Rome2Rio, 10 dicembre 2026 (fascia tipica a tratta, non un orario specifico).","detail":"summary","line":{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"LineString","coordinates":[[12.5017,41.901],[14.2725,40.853],[14.7724,40.675],[16.039,39.364],[16.238,38.918],[15.6358,38.2167],[15.556,38.187],[14.023,38.038],[13.696,37.984],[13.585,37.31]]},"properties":{"kind":"overland"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[12.5017,41.901]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.2725,40.853]},"properties":{"name":"Napoli"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.7724,40.675]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.039,39.364]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.238,38.918]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.6358,38.2167]},"properties":{"name":"Villa S. Giovanni"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.556,38.187]},"properties":{"name":"Messina (ferry)"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.023,38.038]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[13.696,37.984]},"properties":{"name":""}}]}},"Zurich":{"mode":"Train + ferry","mode_key":"train","oneway_h":23.28,"transfers":null,"eur_low":253,"eur_high":464,"route":"Fastest non-flying option Rome2Rio lists (train), crossing the Strait of Messina by ferry.","route_it":"L'opzione più rapida senza aereo indicata da Rome2Rio (treno), con attraversamento dello Stretto di Messina in traghetto.","source":"Rome2Rio route summary, 10 Dec 2026 (typical one-way range, not a specific timetable).","source_it":"Riepilogo percorsi Rome2Rio, 10 dicembre 2026 (fascia tipica a tratta, non un orario specifico).","detail":"summary","line":{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"LineString","coordinates":[[8.5402,47.3782],[8.9461,46.0037],[9.2042,45.4862],[11.3431,44.5058],[11.248,43.7764],[12.5017,41.901],[14.2725,40.853],[14.7724,40.675],[16.039,39.364],[16.238,38.918],[15.6358,38.2167],[15.556,38.187],[14.023,38.038],[13.696,37.984],[13.585,37.31]]},"properties":{"kind":"overland"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[8.5402,47.3782]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[8.9461,46.0037]},"properties":{"name":"Lugano"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[9.2042,45.4862]},"properties":{"name":"Milano"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[11.3431,44.5058]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[11.248,43.7764]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[12.5017,41.901]},"properties":{"name":"Roma"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.2725,40.853]},"properties":{"name":"Napoli"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.7724,40.675]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.039,39.364]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.238,38.918]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.6358,38.2167]},"properties":{"name":"Villa S. Giovanni"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.556,38.187]},"properties":{"name":"Messina (ferry)"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.023,38.038]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[13.696,37.984]},"properties":{"name":""}}]}},"Paris":{"mode":"Train + ferry","mode_key":"train","oneway_h":25.15,"transfers":null,"eur_low":216,"eur_high":497,"route":"Fastest non-flying option Rome2Rio lists (train), crossing the Strait of Messina by ferry.","route_it":"L'opzione più rapida senza aereo indicata da Rome2Rio (treno), con attraversamento dello Stretto di Messina in traghetto.","source":"Rome2Rio route summary, 10 Dec 2026 (typical one-way range, not a specific timetable).","source_it":"Riepilogo percorsi Rome2Rio, 10 dicembre 2026 (fascia tipica a tratta, non un orario specifico).","detail":"summary","line":{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"LineString","coordinates":[[2.3522,48.8566],[4.8357,45.764],[7.6869,45.0703],[9.2042,45.4862],[11.3431,44.5058],[11.248,43.7764],[12.5017,41.901],[14.2725,40.853],[14.7724,40.675],[16.039,39.364],[16.238,38.918],[15.6358,38.2167],[15.556,38.187],[14.023,38.038],[13.696,37.984],[13.585,37.31]]},"properties":{"kind":"overland"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[2.3522,48.8566]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[4.8357,45.764]},"properties":{"name":"Lyon"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[7.6869,45.0703]},"properties":{"name":"Torino"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[9.2042,45.4862]},"properties":{"name":"Milano"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[11.3431,44.5058]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[11.248,43.7764]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[12.5017,41.901]},"properties":{"name":"Roma"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.2725,40.853]},"properties":{"name":"Napoli"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.7724,40.675]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.039,39.364]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.238,38.918]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.6358,38.2167]},"properties":{"name":"Villa S. Giovanni"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.556,38.187]},"properties":{"name":"Messina (ferry)"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.023,38.038]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[13.696,37.984]},"properties":{"name":""}}]}},"Brussels":{"mode":"Train + ferry","mode_key":"train","oneway_h":26.43,"transfers":null,"eur_low":260,"eur_high":529,"route":"Fastest non-flying option Rome2Rio lists (train), crossing the Strait of Messina by ferry.","route_it":"L'opzione più rapida senza aereo indicata da Rome2Rio (treno), con attraversamento dello Stretto di Messina in traghetto.","source":"Rome2Rio route summary, 10 Dec 2026 (typical one-way range, not a specific timetable).","source_it":"Riepilogo percorsi Rome2Rio, 10 dicembre 2026 (fascia tipica a tratta, non un orario specifico).","detail":"summary","line":{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"LineString","coordinates":[[4.336,50.836],[2.3522,48.8566],[4.8357,45.764],[7.6869,45.0703],[9.2042,45.4862],[11.3431,44.5058],[11.248,43.7764],[12.5017,41.901],[14.2725,40.853],[14.7724,40.675],[16.039,39.364],[16.238,38.918],[15.6358,38.2167],[15.556,38.187],[14.023,38.038],[13.696,37.984],[13.585,37.31]]},"properties":{"kind":"overland"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[4.336,50.836]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[2.3522,48.8566]},"properties":{"name":"Paris"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[4.8357,45.764]},"properties":{"name":"Lyon"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[7.6869,45.0703]},"properties":{"name":"Torino"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[9.2042,45.4862]},"properties":{"name":"Milano"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[11.3431,44.5058]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[11.248,43.7764]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[12.5017,41.901]},"properties":{"name":"Roma"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.2725,40.853]},"properties":{"name":"Napoli"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.7724,40.675]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.039,39.364]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.238,38.918]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.6358,38.2167]},"properties":{"name":"Villa S. Giovanni"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.556,38.187]},"properties":{"name":"Messina (ferry)"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.023,38.038]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[13.696,37.984]},"properties":{"name":""}}]}},"London":{"mode":"Train + ferry","mode_key":"train","oneway_h":28.82,"transfers":null,"eur_low":404,"eur_high":800,"route":"Fastest non-flying option Rome2Rio lists (train), crossing the Strait of Messina by ferry.","route_it":"L'opzione più rapida senza aereo indicata da Rome2Rio (treno), con attraversamento dello Stretto di Messina in traghetto.","source":"Rome2Rio route summary, 10 Dec 2026 (typical one-way range, not a specific timetable).","source_it":"Riepilogo percorsi Rome2Rio, 10 dicembre 2026 (fascia tipica a tratta, non un orario specifico).","detail":"summary","line":{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"LineString","coordinates":[[-0.1257,51.532],[2.3522,48.8566],[4.8357,45.764],[7.6869,45.0703],[9.2042,45.4862],[11.3431,44.5058],[11.248,43.7764],[12.5017,41.901],[14.2725,40.853],[14.7724,40.675],[16.039,39.364],[16.238,38.918],[15.6358,38.2167],[15.556,38.187],[14.023,38.038],[13.696,37.984],[13.585,37.31]]},"properties":{"kind":"overland"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[-0.1257,51.532]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[2.3522,48.8566]},"properties":{"name":"Paris"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[4.8357,45.764]},"properties":{"name":"Lyon"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[7.6869,45.0703]},"properties":{"name":"Torino"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[9.2042,45.4862]},"properties":{"name":"Milano"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[11.3431,44.5058]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[11.248,43.7764]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[12.5017,41.901]},"properties":{"name":"Roma"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.2725,40.853]},"properties":{"name":"Napoli"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.7724,40.675]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.039,39.364]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.238,38.918]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.6358,38.2167]},"properties":{"name":"Villa S. Giovanni"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.556,38.187]},"properties":{"name":"Messina (ferry)"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.023,38.038]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[13.696,37.984]},"properties":{"name":""}}]}},"Barcelona":{"mode":"Bus + ferry","mode_key":"bus","oneway_h":35.17,"transfers":null,"eur_low":210,"eur_high":328,"route":"Fastest non-flying option Rome2Rio lists (bus), crossing the Strait of Messina by ferry.","route_it":"L'opzione più rapida senza aereo indicata da Rome2Rio (autobus), con attraversamento dello Stretto di Messina in traghetto.","source":"Rome2Rio route summary, 10 Dec 2026 (typical one-way range, not a specific timetable).","source_it":"Riepilogo percorsi Rome2Rio, 10 dicembre 2026 (fascia tipica a tratta, non un orario specifico).","detail":"summary","line":{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"LineString","coordinates":[[2.1404,41.379],[3.8767,43.6108],[5.3698,43.2965],[7.262,43.7102],[8.9463,44.4056],[11.248,43.7764],[12.5017,41.901],[14.2725,40.853],[14.7724,40.675],[16.039,39.364],[16.238,38.918],[15.6358,38.2167],[15.556,38.187],[14.023,38.038],[13.696,37.984],[13.585,37.31]]},"properties":{"kind":"overland"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[2.1404,41.379]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[3.8767,43.6108]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[5.3698,43.2965]},"properties":{"name":"Marseille"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[7.262,43.7102]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[8.9463,44.4056]},"properties":{"name":"Genova"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[11.248,43.7764]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[12.5017,41.901]},"properties":{"name":"Roma"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.2725,40.853]},"properties":{"name":"Napoli"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.7724,40.675]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.039,39.364]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.238,38.918]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.6358,38.2167]},"properties":{"name":"Villa S. Giovanni"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.556,38.187]},"properties":{"name":"Messina (ferry)"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.023,38.038]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[13.696,37.984]},"properties":{"name":""}}]}},"Madrid":{"mode":"Bus + ferry","mode_key":"bus","oneway_h":47.83,"transfers":null,"eur_low":292,"eur_high":445,"route":"Fastest non-flying option Rome2Rio lists (bus), crossing the Strait of Messina by ferry.","route_it":"L'opzione più rapida senza aereo indicata da Rome2Rio (autobus), con attraversamento dello Stretto di Messina in traghetto.","source":"Rome2Rio route summary, 10 Dec 2026 (typical one-way range, not a specific timetable).","source_it":"Riepilogo percorsi Rome2Rio, 10 dicembre 2026 (fascia tipica a tratta, non un orario specifico).","detail":"summary","line":{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"LineString","coordinates":[[-3.6893,40.4066],[-0.8773,41.6488],[2.1404,41.379],[3.8767,43.6108],[5.3698,43.2965],[7.262,43.7102],[8.9463,44.4056],[11.248,43.7764],[12.5017,41.901],[14.2725,40.853],[14.7724,40.675],[16.039,39.364],[16.238,38.918],[15.6358,38.2167],[15.556,38.187],[14.023,38.038],[13.696,37.984],[13.585,37.31]]},"properties":{"kind":"overland"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[-3.6893,40.4066]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[-0.8773,41.6488]},"properties":{"name":"Zaragoza"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[2.1404,41.379]},"properties":{"name":"Barcelona"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[3.8767,43.6108]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[5.3698,43.2965]},"properties":{"name":"Marseille"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[7.262,43.7102]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[8.9463,44.4056]},"properties":{"name":"Genova"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[11.248,43.7764]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[12.5017,41.901]},"properties":{"name":"Roma"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.2725,40.853]},"properties":{"name":"Napoli"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.7724,40.675]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.039,39.364]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[16.238,38.918]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.6358,38.2167]},"properties":{"name":"Villa S. Giovanni"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[15.556,38.187]},"properties":{"name":"Messina (ferry)"}},{"type":"Feature","geometry":{"type":"Point","coordinates":[14.023,38.038]},"properties":{"name":""}},{"type":"Feature","geometry":{"type":"Point","coordinates":[13.696,37.984]},"properties":{"name":""}}]}}}};
+</script>
+<script>
+(() => {
+  // =====================================================================================
+  //  Texts (English / Italian)
+  // =====================================================================================
+  const I18N = {
+    en: {
+      title: "Coming Home to Agrigento: The Christmas Exodus Burden",
+      intro: "Flights, airport waits and connections inland across Sicily: see <b>how much time</b> and <b>what share of a month's pay</b> it takes to get home from 21 December to 4 January. Select a city to explore the details.",
+      map_aria: "Map of flight routes from European diaspora cities to Agrigento",
+      flight_aria: "Flight choice", colour_aria: "Colour cities and arcs by", lang_aria: "Language",
+      choose_city: "Choose a city", chart_aria: "Fare history chart",
+      lbl_flight: "Flight", scen_cheapest: "Cheapest fare", scen_nonstop: "No layover",
+      lbl_colour: "Colour", m_pay: "% of monthly pay", m_cost: "Cost there & back", m_hours: "Hours each way",
+      reset: "⤢ Show all routes", ov_map_show: "🚆 Show route without flying", ov_map_hide: "🚆 Hide route without flying",
+      leg_pay: "Trip cost as % of a month's net pay", leg_cost: "Total cost there and back", leg_hours: "Hours door to door, each way",
+      key_size: "size = diaspora", key_ground: "bus/train to Agrigento", key_nofly: "overland, no flying (schematic)",
+      theme_to_light: "☀️ Light mode", theme_to_dark: "🌙 Dark mode",
+      h_history: "62-day fare history for this search",
+      src_title: "Data sources & method",
+      src_body: `<li><b>Diaspora:</b> ISTAT AIRE, Sicilians registered abroad on 1 Jan 2025, by country. For Italian cities: estimated 2025 moves from Agrigento to that region (ISTAT internal migration).</li>
+        <li><b>Flights:</b> Google Flights, round trip, 1 adult, economy, EUR, captured 11 Dec 2026. Christmas trip 21 Dec–4 Jan; comparison trip 26 Jan–2 Feb. Google's city search compares the city's airports; the airport shown is the one with the cheapest fare. Charleroi (Brussels) was searched separately.</li>
+        <li><b>Bus/train in Sicily and overland options:</b> Rome2Rio timetables and route summaries.</li>
+        <li><b>Hours each way</b> = 2 h at the departure airport + flight incl. layovers + 45 min to reach the bus/train + bus/train to Agrigento (+ shuttle to Charleroi where used). The return is assumed to take as long. Costs are for the whole trip there and back.</li>
+        <li><b>Burden</b> = trip cost as a share of a month's net pay where the community lives: OECD Taxing Wages 2025, single worker on the average wage, after tax; CHF and GBP converted at ECB 2025 rates. Italian cities use the Italian national average. Travel time is shown separately, in hours.</li>`,
+      measure_abroad: "{n} Sicilians registered in AIRE {inCountry}",
+      measure_italy: "≈{n} people moved from Agrigento to this region in 2025",
+      departs: "Flies from <b>{apt}</b> to <b>{gw}</b> · {carrier}",
+      apts_note: "Google Flights' {city} search compares {list}: this is the cheapest for these dates.",
+      apts_crl: "Brussels Airport and Charleroi were both searched; the cheaper total wins.",
+      apts_paris: "Google's Paris search compares Charles de Gaulle and Orly (it leaves out Beauvais).",
+      price_badge: "price {lvl}", lvl_low: "low", lvl_typical: "typical", lvl_high: "high", lvl_na: "n/a",
+      kpi_time: "door to door <b>each way</b><br>({rt} there and back)",
+      kpi_cost: "total cost <b>there and back</b> (return ticket + buses)",
+      kpi_surge: "vs late-January fare", kpi_surge_shift: "vs late-January fare (dates shifted 1 day*)", kpi_surge_none: "no late-Jan nonstop to compare",
+      offpeak_shift: "* No Charleroi flights on Tue 26 Jan / Tue 2 Feb: the comparison uses Google's suggested dates one day earlier (Mon 25 Jan – Mon 1 Feb), from {p}.",
+      pay_big: "<b>{pct}</b> of a month's net pay {inCountry}",
+      pay_avg: "(average worker: {eur} a month after tax)",
+      bar_note: "Full bar = one month's net pay",
+      trade_save: "The no-layover option costs <b>+{eur}</b> and saves <b>{h} each way</b> ({hrt} there and back), about <b>{eph}</b> per hour saved.",
+      trade_same: "Here the cheapest fare <b>is already a nonstop</b>: no trade-off between price and layovers.",
+      trade_none: "<b>No nonstop exists</b> from {city} for these dates, so the layover can't be avoided.",
+      unavailable: "<b>No nonstop flight to Sicily</b> on these dates. The cheapest option costs <b>{eur}</b> door to door and takes <b>{h} each way</b> ({hrt} there and back), with {stops} stop each way. Switch to “Cheapest fare” to see the breakdown.",
+      h_journey: "One journey, door to door (each way)",
+      seg_shuttle: "Shuttle bus to Charleroi airport", seg_buffer: "Waiting at the departure airport",
+      seg_flight: "Flight to {gw}", seg_stops: "{n} stop", seg_nonstop: "nonstop", seg_ground: "Wait + {mode} to Agrigento",
+      col_leg: "Leg", col_ow: "Each way", col_rt: "There & back", col_cost: "Cost there & back", total: "Total",
+      return_note: "The return journey is assumed to take as long as the outbound one (Google Flights lists the outbound flight time).",
+      mode_bus: "bus", mode_train: "train", "mode_shuttle bus": "shuttle bus",
+      ds_peak: "Christmas trip (21 Dec–4 Jan)", ds_off: "Late-January trip (26 Jan–2 Feb)",
+      today: "today", d_ago: "{n}d ago", days_ago: "{n} days ago", band: "typical {lo}–{hi}", today_price: "today {p}",
+      chart_note: "Cheapest round-trip fare Google Flights showed for {sc} → {gw}, each day over the last 62 days.",
+      chart_no_peak: "Google shows no price history for the Christmas dates on this route.",
+      chart_no_off: "No history for the late-January dates.",
+      chart_band: "Shaded band: Google's “typical” price range for similar trips.",
+      ov_title: "Without flying: {mode}", ov_show: "🚆 Show on map", ov_hide: "Hide route",
+      ov_train: "Train + ferry", ov_bus: "Bus + ferry",
+      fly_ns: "Fly, no layover", fly_ch: "Fly, cheapest fare",
+      ov_changes: "{n} changes each way. ", ov_schematic: "The line on the map is schematic (main interchanges only).",
+      pop_ok: "{h} each way · {eur} there and back", pop_no: "No nonstop flight for these dates",
+      arrived: "Arrived in Agrigento!", arrived_from: "Journey from {city}:",
+    },
+    it: {
+      title: "Il prezzo delle feste: tornare a casa ad Agrigento per Natale",
+      intro: "Voli, attese in aeroporto e coincidenze verso l'interno dell'isola: ecco <b>quanto tempo</b> e <b>che quota dello stipendio</b> servono per rientrare dal 21 dicembre al 4 gennaio. Seleziona una città per scoprire i dettagli.",
+      map_aria: "Mappa delle rotte aeree dalle città della diaspora europea verso Agrigento",
+      flight_aria: "Scelta del volo", colour_aria: "Colora città e rotte per", lang_aria: "Lingua",
+      choose_city: "Scegli una città", chart_aria: "Grafico dell'andamento delle tariffe",
+      lbl_flight: "Volo", scen_cheapest: "Tariffa più bassa", scen_nonstop: "Senza scalo",
+      lbl_colour: "Colore", m_pay: "% dello stipendio", m_cost: "Costo A/R", m_hours: "Ore a tratta",
+      reset: "⤢ Mostra tutte le rotte", ov_map_show: "🚆 Mostra percorso senza aereo", ov_map_hide: "🚆 Nascondi percorso senza aereo",
+      leg_pay: "Costo del viaggio in % dello stipendio netto mensile", leg_cost: "Costo totale andata e ritorno", leg_hours: "Ore porta a porta, a tratta",
+      key_size: "dimensione = diaspora", key_ground: "bus/treno per Agrigento", key_nofly: "via terra, senza aereo (schematico)",
+      theme_to_light: "☀️ Tema chiaro", theme_to_dark: "🌙 Tema scuro",
+      h_history: "Andamento della tariffa negli ultimi 62 giorni",
+      src_title: "Fonti e metodo",
+      src_body: `<li><b>Diaspora:</b> ISTAT AIRE, siciliani iscritti all'estero al 1° gennaio 2025, per Paese. Per le città italiane: stima dei trasferimenti di residenza da Agrigento verso quella regione nel 2025 (ISTAT, migrazioni interne).</li>
+        <li><b>Voli:</b> Google Flights, andata e ritorno, 1 adulto, economy, in euro, rilevati l'11 dicembre 2026. Viaggio di Natale 21 dic–4 gen; viaggio di confronto 26 gen–2 feb. La ricerca per città di Google confronta gli aeroporti della città; quello indicato è l'aeroporto con la tariffa più bassa. Charleroi (Bruxelles) è stato cercato a parte.</li>
+        <li><b>Bus/treno in Sicilia e alternative via terra:</b> orari e riepiloghi dei percorsi di Rome2Rio.</li>
+        <li><b>Ore a tratta</b> = 2 h in aeroporto alla partenza + volo con eventuali scali + 45 min per raggiungere bus/treno + bus/treno fino ad Agrigento (+ navetta per Charleroi quando serve). Si presume che il ritorno duri quanto l'andata. I costi si riferiscono all'intero viaggio di andata e ritorno.</li>
+        <li><b>Peso</b> = costo del viaggio in percentuale dello stipendio netto mensile nel Paese in cui vive la comunità: OCSE Taxing Wages 2025, lavoratore single con salario medio, al netto di tasse e contributi; franchi svizzeri e sterline convertiti ai cambi medi BCE 2025. Per le città italiane si usa la media nazionale italiana. Il tempo di viaggio è indicato a parte, in ore.</li>`,
+      measure_abroad: "{n} siciliani iscritti all'AIRE {inCountry}",
+      measure_italy: "≈{n} persone trasferite da Agrigento in questa regione nel 2025",
+      departs: "Volo da <b>{apt}</b> per <b>{gw}</b> · {carrier}",
+      apts_note: "La ricerca «{city}» di Google Flights confronta {list}: questo è l'aeroporto più economico per queste date.",
+      apts_crl: "Sono stati cercati sia l'aeroporto di Bruxelles sia Charleroi; vince il totale più basso.",
+      apts_paris: "La ricerca «Parigi» di Google confronta Charles de Gaulle e Orly (esclude Beauvais).",
+      price_badge: "prezzo {lvl}", lvl_low: "basso", lvl_typical: "nella norma", lvl_high: "alto", lvl_na: "n.d.",
+      kpi_time: "porta a porta <b>a tratta</b><br>({rt} andata e ritorno)",
+      kpi_cost: "costo totale <b>andata e ritorno</b> (biglietto A/R + bus)",
+      kpi_surge: "rispetto alla tariffa di fine gennaio", kpi_surge_shift: "rispetto alla tariffa di fine gennaio (date spostate di 1 giorno*)", kpi_surge_none: "nessun volo senza scalo a fine gennaio per il confronto",
+      offpeak_shift: "* Nessun volo da Charleroi mar 26 gen / mar 2 feb: il confronto usa le date suggerite da Google un giorno prima (lun 25 gen – lun 1 feb), da {p}.",
+      pay_big: "<b>{pct}</b> dello stipendio netto mensile {inCountry}",
+      pay_avg: "(lavoratore medio: {eur} al mese netti)",
+      bar_note: "Barra piena = uno stipendio netto mensile",
+      trade_save: "L'opzione senza scalo costa <b>+{eur}</b> e fa risparmiare <b>{h} a tratta</b> ({hrt} andata e ritorno), circa <b>{eph}</b> per ogni ora risparmiata.",
+      trade_same: "Qui la tariffa più bassa <b>è già senza scalo</b>: nessun compromesso tra prezzo e scali.",
+      trade_none: "<b>Non esistono voli senza scalo</b> da {city} per queste date: lo scalo è inevitabile.",
+      unavailable: "<b>Nessun volo senza scalo per la Sicilia</b> in queste date. L'opzione più economica costa <b>{eur}</b> porta a porta e richiede <b>{h} a tratta</b> ({hrt} andata e ritorno), con {stops} scalo a tratta. Passa a «Tariffa più bassa» per vedere il dettaglio.",
+      h_journey: "Un viaggio, porta a porta (a tratta)",
+      seg_shuttle: "Navetta per l'aeroporto di Charleroi", seg_buffer: "Attesa in aeroporto alla partenza",
+      seg_flight: "Volo per {gw}", seg_stops: "{n} scalo", seg_nonstop: "senza scalo", seg_ground: "Attesa + {mode} per Agrigento",
+      col_leg: "Fase del viaggio", col_ow: "A tratta", col_rt: "Andata e ritorno", col_cost: "Costo A/R", total: "Totale",
+      return_note: "Si presume che il ritorno duri quanto l'andata (Google Flights indica la durata del volo di andata).",
+      mode_bus: "autobus", mode_train: "treno", "mode_shuttle bus": "navetta",
+      ds_peak: "Viaggio di Natale (21 dic–4 gen)", ds_off: "Viaggio di fine gennaio (26 gen–2 feb)",
+      today: "oggi", d_ago: "{n} gg fa", days_ago: "{n} giorni fa", band: "nella norma {lo}–{hi}", today_price: "oggi {p}",
+      chart_note: "Tariffa andata e ritorno più bassa mostrata da Google Flights per {sc} → {gw}, giorno per giorno negli ultimi 62 giorni.",
+      chart_no_peak: "Google non mostra lo storico dei prezzi per le date di Natale su questa rotta.",
+      chart_no_off: "Nessuno storico per le date di fine gennaio.",
+      chart_band: "Fascia ombreggiata: l'intervallo di prezzo «nella norma» secondo Google per viaggi simili.",
+      ov_title: "Senza volare: {mode}", ov_show: "🚆 Mostra sulla mappa", ov_hide: "Nascondi percorso",
+      ov_train: "Treno + traghetto", ov_bus: "Autobus + traghetto",
+      fly_ns: "In aereo, senza scalo", fly_ch: "In aereo, tariffa più bassa",
+      ov_changes: "{n} cambi a tratta. ", ov_schematic: "La linea sulla mappa è schematica (solo i principali nodi di interscambio).",
+      pop_ok: "{h} a tratta · {eur} andata e ritorno", pop_no: "Nessun volo senza scalo per queste date",
+      arrived: "Arrivati ad Agrigento!", arrived_from: "Viaggio da {city}:",
+    }
+  };
+  const CITY_IT = {Brussels:"Bruxelles", Zurich:"Zurigo", London:"Londra", Paris:"Parigi", Madrid:"Madrid",
+                   Milan:"Milano", Turin:"Torino", Barcelona:"Barcellona", Rome:"Roma"};
+  const IN_COUNTRY = {
+    en: c => "in " + (c === "United Kingdom" ? "the United Kingdom" : c),
+    it: c => ({Belgium:"in Belgio", Switzerland:"in Svizzera", France:"in Francia", "United Kingdom":"nel Regno Unito",
+               Spain:"in Spagna", Italy:"in Italia"})[c] || "in " + c,
+  };
+  const AIRPORT = {
+    en: {MXP:"Milan Malpensa", LIN:"Milan Linate", BGY:"Bergamo Orio al Serio", LHR:"London Heathrow", LGW:"London Gatwick",
+         STN:"London Stansted", LTN:"London Luton", LCY:"London City", CDG:"Paris Charles de Gaulle", ORY:"Paris Orly",
+         FCO:"Rome Fiumicino", CIA:"Rome Ciampino", BRU:"Brussels Airport", CRL:"Brussels South Charleroi", ZRH:"Zurich",
+         MAD:"Madrid Barajas", BCN:"Barcelona El Prat", TRN:"Turin Caselle"},
+    it: {MXP:"Milano Malpensa", LIN:"Milano Linate", BGY:"Bergamo Orio al Serio", LHR:"Londra Heathrow", LGW:"Londra Gatwick",
+         STN:"Londra Stansted", LTN:"Londra Luton", LCY:"Londra City", CDG:"Parigi Charles de Gaulle", ORY:"Parigi Orly",
+         FCO:"Roma Fiumicino", CIA:"Roma Ciampino", BRU:"Aeroporto di Bruxelles", CRL:"Bruxelles-Charleroi", ZRH:"Zurigo",
+         MAD:"Madrid Barajas", BCN:"Barcellona El Prat", TRN:"Torino Caselle"},
+  };
+  // airports Google's city search covers, for cities with more than one
+  const CITY_AIRPORTS = {Milan:["MXP","LIN","BGY"], London:["LHR","LGW","STN","LTN","LCY"], Rome:["FCO","CIA"]};
+
+  let lang = document.documentElement.lang === "it" ? "it" : "en";
+  let theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+  const t = (k, v = {}) => (I18N[lang][k] ?? I18N.en[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
+  const loc = () => lang === "it" ? "it-IT" : "en-GB";
+  const cityName = c => lang === "it" ? (CITY_IT[c] || c) : c;
+  const apt = code => (AIRPORT[lang][code] || code) + ` (${code})`;
+  const eur = v => v == null ? "–" : new Intl.NumberFormat(loc(), {style:"currency", currency:"EUR", maximumFractionDigits:0}).format(v);
+  const num = (v, d = 0) => v == null ? "–" : Number(v).toLocaleString(loc(), {minimumFractionDigits:d, maximumFractionDigits:d});
+  const pct = v => num(v, 1) + "%";
+  const fmtH = h => { const m = Math.round(h*60); return `${Math.floor(m/60)}h${String(m%60).padStart(2,"0")}`; };
+  const modeName = m => t("mode_" + m);
+
+  // =====================================================================================
+  //  Data
+  // =====================================================================================
+  const A = DATA.assumptions;
+  const feats = DATA.geojson.features;
+  const byType = k => feats.filter(f => f.properties.feature_type === k);
+  const origins = byType("origin"), flows = byType("od_flow"), ground = byType("ground_leg"),
+        gateways = byType("gateway"), dest = byType("destination")[0];
+  const cityOrder = origins.slice().sort((a,b) => (b.properties.cheapest_pay_share_pct ?? 0) - (a.properties.cheapest_pay_share_pct ?? 0))
+                           .map(f => f.properties.city);
+  const gwName = {PMO:"Palermo (PMO)", CTA:"Catania (CTA)"};
+  const state = {scen:"cheapest", metric:"pay_share_pct", city:cityOrder[0], overland:false, focus:false};
+  const HOME = {center:[7.5, 44.2], zoom:3.55};
+  const METRICS = {
+    pay_share_pct:{label:"leg_pay", fmt:v => pct(v)},
+    total_rt_cost_eur:{label:"leg_cost", fmt:v => eur(v)},
+    door_to_door_rt_h:{label:"leg_hours", fmt:v => fmtH(v/2)},
+  };
+  const domain = m => { const v = flows.map(f => f.properties[m]).filter(x => x != null); return [Math.min(...v), Math.max(...v)]; };
+  const RAMP = ["#ffb300","#f05a28","#8b0012"];
+  const colorExpr = (m, getter) => {
+    const [lo, hi] = domain(m);
+    return ["case", ["==", getter, null], "#94a3b8", ["interpolate", ["linear"], getter, lo, RAMP[0], (lo+hi)/2, RAMP[1], hi, RAMP[2]]];
+  };
+  const MAP_THEME = {
+    dark:  {style:"https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json", halo:"#0b0f17", label:"#ffffff",
+            ground:"#22d3ee", gwFill:"#1f2937", gwStroke:"#22d3ee", gwLabel:"#a5f3fc", nofly:"#c4b5fd", noflyLabel:"#ddd6fe",
+            ring:"#ffffff", baseLabels:0.35, glow:0.18},
+    light: {style:"https://basemaps.cartocdn.com/gl/positron-gl-style/style.json", halo:"#ffffff", label:"#111827",
+            ground:"#0e7490", gwFill:"#ffffff", gwStroke:"#0e7490", gwLabel:"#0e7490", nofly:"#7c3aed", noflyLabel:"#5b21b6",
+            ring:"#1f2937", baseLabels:0.55, glow:0.28},
+  };
+  const fc = fs => ({type:"FeatureCollection", features:fs});
+  const FONT = ["Montserrat SemiBold","Open Sans Bold","Noto Sans Regular"];
+
+  // =====================================================================================
+  //  Map
+  // =====================================================================================
+  const map = new maplibregl.Map({
+    container:"map", style:MAP_THEME[theme].style, center:HOME.center, zoom:HOME.zoom, minZoom:2.5, maxZoom:9,
+    attributionControl:{compact:true}
+  });
+  map.addControl(new maplibregl.NavigationControl({showCompass:false}), "top-right");
+
+  const destEl = document.createElement("div");
+  destEl.className = "dest-marker";
+  destEl.innerHTML = `<span class="temple" role="img" aria-label="Greek temple">🏛️</span><span class="name">Agrigento</span>`;
+  new maplibregl.Marker({element:destEl, anchor:"bottom"}).setLngLat(dest.geometry.coordinates).addTo(map);
+
+  const cityLabelExpr = () => lang === "it"
+    ? ["match", ["get","city"], ...Object.entries(CITY_IT).flat(), ["get","city"]] : ["get","city"];
+
+  // overlays are (re)added every time a basemap style loads (first load and theme switches)
+  function addOverlays(){
+    const T = MAP_THEME[theme];
+    for (const l of map.getStyle().layers) if (l.type === "symbol") map.setPaintProperty(l.id, "text-opacity", T.baseLabels);
+    map.addSource("flows", {type:"geojson", data:fc(flows)});
+    map.addSource("origins", {type:"geojson", data:fc(origins), promoteId:"city"});
+    map.addSource("ground", {type:"geojson", data:fc(ground)});
+    map.addSource("gateways", {type:"geojson", data:fc(gateways)});
+    map.addSource("dest", {type:"geojson", data:fc([dest])});
+    map.addSource("nofly", {type:"geojson", data:fc([])});
+    map.addLayer({id:"nofly-line", type:"line", source:"nofly", layout:{visibility:"none","line-cap":"round"},
+      paint:{"line-color":T.nofly,"line-width":2.6,"line-dasharray":[0.6,1.6]}});
+    map.addLayer({id:"nofly-stops", type:"circle", source:"nofly", filter:["==",["geometry-type"],"Point"], layout:{visibility:"none"},
+      paint:{"circle-radius":3,"circle-color":T.nofly,"circle-stroke-color":T.halo,"circle-stroke-width":1}});
+    map.addLayer({id:"nofly-labels", type:"symbol", source:"nofly", filter:["==",["geometry-type"],"Point"],
+      layout:{visibility:"none","text-field":["get","name"],"text-font":FONT,"text-size":10.5,"text-offset":[0.7,0],"text-anchor":"left"},
+      paint:{"text-color":T.noflyLabel,"text-halo-color":T.halo,"text-halo-width":1.4}});
+    map.addLayer({id:"flows", type:"line", source:"flows", layout:{"line-cap":"round"},
+      paint:{"line-width":["interpolate",["linear"],["zoom"],3,2,7,4], "line-opacity":0.6}});
+    map.addLayer({id:"flows-hl", type:"line", source:"flows", layout:{"line-cap":"round"},
+      paint:{"line-width":["interpolate",["linear"],["zoom"],3,5,7,8], "line-opacity":1}});
+    map.addLayer({id:"ground", type:"line", source:"ground", layout:{"line-cap":"round"},
+      paint:{"line-color":T.ground,"line-width":2,"line-opacity":0.6,"line-dasharray":[1.2,1.2]}});
+    map.addLayer({id:"ground-hl", type:"line", source:"ground", layout:{"line-cap":"round"},
+      paint:{"line-color":T.ground,"line-width":4,"line-dasharray":[1.2,1.2]}});
+    map.addLayer({id:"gateways", type:"circle", source:"gateways",
+      paint:{"circle-radius":6,"circle-color":T.gwFill,"circle-stroke-color":T.gwStroke,"circle-stroke-width":2}});
+    map.addLayer({id:"gateway-labels", type:"symbol", source:"gateways",
+      layout:{"text-field":["get","code"],"text-font":FONT,"text-size":11,"text-offset":[0,1.2],"text-anchor":"top"},
+      paint:{"text-color":T.gwLabel,"text-halo-color":T.halo,"text-halo-width":1.5}});
+    map.addLayer({id:"origins", type:"circle", source:"origins",
+      paint:{"circle-radius":["interpolate",["linear"],["sqrt",["get","diaspora_count"]], 0,5, 320,26], "circle-opacity":0.88,
+        "circle-stroke-color":["case",["boolean",["feature-state","sel"],false],T.ring,T.ring],
+        "circle-stroke-width":["case",["boolean",["feature-state","sel"],false],3,1]}});
+    map.addLayer({id:"origin-labels", type:"symbol", source:"origins",
+      layout:{"text-field":cityLabelExpr(),"text-font":FONT,"text-size":12.5,"text-offset":[0,-1.25],"text-anchor":"bottom","text-allow-overlap":true},
+      paint:{"text-color":T.label,"text-halo-color":T.halo,"text-halo-width":1.6}});
+    map.addLayer({id:"dest-glow", type:"circle", source:"dest",
+      paint:{"circle-radius":16,"circle-color":"#ffc400","circle-opacity":T.glow,"circle-blur":0.6}});
+  }
+
+  let handlersBound = false;
+  map.on("style.load", () => {
+    addOverlays();
+    if (!handlersBound) { bindMapHandlers(); handlersBound = true; }
+    selected = null;
+    syncOverland(); restyle(); select(state.city, false);
+    if (state.focus) startAnim();
+  });
+
+  function bindMapHandlers(){
+    const pop = new maplibregl.Popup({closeButton:false, closeOnClick:false, offset:12});
+    map.on("mousemove","origins", e => {
+      map.getCanvas().style.cursor = "pointer";
+      const p = e.features[0].properties, s = state.scen;
+      const ok = p[`${s}_available`] === true || p[`${s}_available`] === "true";
+      pop.setLngLat(e.lngLat).setHTML(`<b>${cityName(p.city)}</b><br>` + (ok
+        ? t("pop_ok", {h:fmtH(p[`${s}_door_to_door_rt_h`]/2), eur:eur(p[`${s}_total_rt_cost_eur`])}) : t("pop_no"))).addTo(map);
+      highlight(p.city);
+    });
+    map.on("mouseleave","origins", () => { map.getCanvas().style.cursor = ""; pop.remove(); highlight(state.city); });
+    map.on("click","origins", e => select(e.features[0].properties.city));
+    map.on("mousemove","flows", () => map.getCanvas().style.cursor = "pointer");
+    map.on("mouseleave","flows", () => map.getCanvas().style.cursor = "");
+    map.on("click","flows", e => select(e.features[0].properties.city));
+  }
+
+  let selected = null;
+  function highlight(city){
+    if (!map.getLayer("flows")) return;
+    const s = state.scen;
+    const o = origins.find(f => f.properties.city === city)?.properties;
+    const gw = o ? o[`${s}_gateway`] : null;
+    map.setFilter("flows-hl", ["all",["==",["get","scenario"],s],["==",["get","city"],city]]);
+    map.setFilter("ground-hl", ["==",["get","gateway"], gw ?? "__none__"]);
+  }
+  function renderLegend(){
+    const m = state.metric, [lo, hi] = domain(m);
+    document.getElementById("legTitle").textContent = t(METRICS[m].label);
+    document.getElementById("legMin").textContent = METRICS[m].fmt(lo);
+    document.getElementById("legMax").textContent = METRICS[m].fmt(hi);
+  }
+  function restyle(){
+    renderLegend();
+    if (!map.getLayer("flows")) return;
+    const s = state.scen, m = state.metric;
+    const fcol = colorExpr(m, ["get", m]);
+    map.setPaintProperty("flows","line-color", fcol);
+    map.setPaintProperty("flows-hl","line-color", fcol);
+    map.setPaintProperty("origins","circle-color", colorExpr(m, ["get", `${s}_${m}`]));
+    applyFocus();
+    highlight(state.city);
+  }
+  // focus mode: after a click only the chosen route stays on the map; the other cities fade out
+  function applyFocus(){
+    if (!map.getLayer("flows")) return;
+    const s = state.scen, c = state.city, f = state.focus;
+    const isC = ["==",["get","city"],c];
+    map.setFilter("flows", f ? ["all",["==",["get","scenario"],s], isC] : ["==",["get","scenario"],s]);
+    map.setFilter("flows-hl", ["all",["==",["get","scenario"],s], isC]);
+    map.setPaintProperty("origins","circle-opacity", f ? ["case", isC, 0.95, 0.12] : 0.88);
+    map.setPaintProperty("origins","circle-stroke-opacity", f ? ["case", isC, 1, 0.15] : 0.6);
+    map.setPaintProperty("origin-labels","text-opacity", f ? ["case", isC, 1, 0.25] : 1);
+    const o = origins.find(x => x.properties.city === c)?.properties;
+    const gw = o && o[`${s}_gateway`];
+    map.setFilter("ground", f && gw ? ["==",["get","gateway"],gw] : null);
+    map.setFilter("gateways", f && gw ? ["==",["get","code"],gw] : null);
+    map.setFilter("gateway-labels", f && gw ? ["==",["get","code"],gw] : null);
+  }
+  function select(city, fly=true){
+    state.city = city;
+    if (fly) state.focus = true;
+    if (map.getSource("origins")) {
+      if (selected) map.setFeatureState({source:"origins", id:selected}, {sel:false});
+      map.setFeatureState({source:"origins", id:city}, {sel:true});
+      selected = city;
+    }
+    highlight(city);
+    syncOverland();
+    renderChips(); renderDetail(); renderOverland(); renderChart();
+    applyFocus();
+    if (fly) fitCity(city);
+    if (state.focus) startAnim(); else stopAnim();
+  }
+  function fitCity(city){
+    if (!map.getLayer("flows")) return;
+    const pts = [];
+    flows.filter(f => f.properties.city === city && f.properties.scenario === state.scen).forEach(f => pts.push(...f.geometry.coordinates));
+    pts.push(origins.find(f => f.properties.city === city).geometry.coordinates, dest.geometry.coordinates);
+    const ov = state.overland && DATA.overland[city];
+    if (ov) ov.line.features[0].geometry.coordinates.forEach(c => pts.push(c));
+    const b = pts.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(pts[0], pts[0]));
+    const h = map.getContainer().clientHeight, w = map.getContainer().clientWidth, small = w < 700;
+    map.fitBounds(b, {padding:{top: small ? 70 : 150, bottom: small ? 140 : Math.min(240, h*0.3), left: small ? 30 : 80, right: small ? 30 : 60},
+                      maxZoom:6.3, duration:900, essential:true});
+  }
+  function syncOverland(){
+    const ov = state.overland && DATA.overland[state.city];
+    document.getElementById("legNofly").hidden = !ov;
+    const mb = document.getElementById("ovMapBtn");
+    mb.hidden = !DATA.overland[state.city];
+    mb.setAttribute("aria-pressed", !!ov);
+    mb.textContent = t(ov ? "ov_map_hide" : "ov_map_show");
+    if (!map.getSource("nofly")) return;
+    map.getSource("nofly").setData(ov ? ov.line : fc([]));
+    for (const id of ["nofly-line","nofly-stops","nofly-labels"]) map.setLayoutProperty(id, "visibility", ov ? "visible" : "none");
+  }
+
+  // =====================================================================================
+  //  Journey animation: plane along the arc, then the bus to Agrigento
+  // =====================================================================================
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const planeEl = document.createElement("div");
+  planeEl.className = "plane";
+  planeEl.innerHTML = `<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 1.5c.9 0 1.5.8 1.5 1.8v5.9l8 4.6v2.1l-8-2.5v4.8l2.3 1.7v1.7L12 20.8l-3.8.8v-1.7l2.3-1.7v-4.8l-8 2.5v-2.1l8-4.6V3.3c0-1 .6-1.8 1.5-1.8z"/></svg>`;
+  const busEl = document.createElement("div");
+  busEl.className = "bus"; busEl.textContent = "🚌";
+  const planeM = new maplibregl.Marker({element:planeEl, rotationAlignment:"map", pitchAlignment:"map"});
+  const busM = new maplibregl.Marker({element:busEl});
+  let animId = null;
+  const toRad = d => d*Math.PI/180;
+  const bearing = (a, b) => {
+    const [l1, p1] = a.map(toRad), [l2, p2] = b.map(toRad);
+    const y = Math.sin(l2-l1)*Math.cos(p2), x = Math.cos(p1)*Math.sin(p2) - Math.sin(p1)*Math.cos(p2)*Math.cos(l2-l1);
+    return (Math.atan2(y, x)*180/Math.PI + 360) % 360;
+  };
+  function track(coords){
+    const cum = [0];
+    for (let i = 1; i < coords.length; i++) cum.push(cum[i-1] + Math.hypot(coords[i][0]-coords[i-1][0], coords[i][1]-coords[i-1][1]));
+    const L = cum[cum.length-1];
+    return k => {
+      const d = Math.max(0, Math.min(1, k))*L;
+      let i = 1; while (i < cum.length-1 && cum[i] < d) i++;
+      const a = coords[i-1], b = coords[i], u = (d - cum[i-1]) / ((cum[i]-cum[i-1]) || 1);
+      return {pt:[a[0]+(b[0]-a[0])*u, a[1]+(b[1]-a[1])*u], brg:bearing(a, b)};
+    };
+  }
+  const ease = k => k < .5 ? 2*k*k : 1 - Math.pow(-2*k+2, 2)/2;
+  // arrival card: shown at Agrigento while the loop pauses, with the same summary as the origin tooltip
+  const arrivePop = new maplibregl.Popup({closeButton:false, closeOnClick:false, anchor:"bottom", offset:[0,-44], className:"arrive-pop"});
+  function arrivalHtml(){
+    const o = origins.find(f => f.properties.city === state.city).properties, s = state.scen;
+    return `<div class="arr-flag" aria-hidden="true">🏁</div><div><b>${t("arrived")}</b><br>${t("arrived_from", {city:cityName(o.city)})}<br>` +
+           t("pop_ok", {h:fmtH(o[`${s}_door_to_door_rt_h`]/2), eur:eur(o[`${s}_total_rt_cost_eur`])}) + `</div>`;
+  }
+  function stopAnim(){ if (animId) cancelAnimationFrame(animId); animId = null; planeM.remove(); busM.remove(); arrivePop.remove(); }
+  function startAnim(){
+    stopAnim();
+    if (!map.getLayer("flows")) return;
+    const f = flows.find(x => x.properties.city === state.city && x.properties.scenario === state.scen);
+    if (!f) return;
+    const air = track(f.geometry.coordinates);
+    const bus = track(ground.find(x => x.properties.gateway === f.properties.gateway).geometry.coordinates);
+    if (reduceMotion) { const m = air(0.5); planeM.setLngLat(m.pt).setRotation(m.brg).addTo(map); return; }
+    const T_FLY = 16000, T_BUS = 7000, T_PAUSE = 5000, T = T_FLY + T_BUS + T_PAUSE;
+    let t0 = null, busOn = false, arrived = false;
+    planeM.setLngLat(f.geometry.coordinates[0]).addTo(map);
+    const step = ts => {
+      if (t0 === null) t0 = ts;
+      const e = (ts - t0) % T;
+      if (e < T_FLY) {
+        const m = air(ease(e / T_FLY));
+        planeM.setLngLat(m.pt).setRotation(m.brg); planeEl.style.opacity = 1;
+        if (busOn) { busM.remove(); busOn = false; }
+        if (arrived) { arrivePop.remove(); arrived = false; }
+      } else if (e < T_FLY + T_BUS) {
+        planeEl.style.opacity = 0;
+        busM.setLngLat(bus(ease((e - T_FLY) / T_BUS)).pt);
+        if (!busOn) { busM.addTo(map); busOn = true; }
+      } else {
+        if (busOn) { busM.remove(); busOn = false; }
+        if (!arrived) { arrivePop.setLngLat(dest.geometry.coordinates).setHTML(arrivalHtml()).addTo(map); arrived = true; }
+      }
+      animId = requestAnimationFrame(step);
+    };
+    animId = requestAnimationFrame(step);
+  }
+
+  // =====================================================================================
+  //  Controls: flight choice, colour, reset, language, theme
+  // =====================================================================================
+  document.querySelectorAll("[data-scen]").forEach(b => b.addEventListener("click", () => {
+    state.scen = b.dataset.scen;
+    document.querySelectorAll("[data-scen]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    restyle(); renderDetail(); renderOverland(); renderChart();
+    if (state.focus) { fitCity(state.city); startAnim(); }
+  }));
+  document.querySelectorAll("[data-metric]").forEach(b => b.addEventListener("click", () => {
+    state.metric = b.dataset.metric;
+    document.querySelectorAll("[data-metric]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    restyle();
+  }));
+  // map-side button: show/hide the selected city's overland route (same switch as the one in its card)
+  document.getElementById("ovMapBtn").addEventListener("click", () => {
+    state.overland = !state.overland;
+    if (state.overland && !state.focus) { select(state.city); return; }   // focus the city, zoom to both routes
+    syncOverland(); renderOverland(); fitCity(state.city);
+  });
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    state.focus = false; stopAnim(); applyFocus(); highlight(state.city);
+    map.flyTo({...HOME, duration:900, essential:true});
+  });
+  document.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => setLang(b.dataset.lang)));
+  document.getElementById("themeBtn").addEventListener("click", () => setTheme(theme === "dark" ? "light" : "dark"));
+
+  function applyStaticTexts(){
+    document.documentElement.lang = lang;
+    document.title = t("title");
+    document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+    document.querySelectorAll("[data-i18n-html]").forEach(el => el.innerHTML = t(el.dataset.i18nHtml));
+    document.querySelectorAll("[data-i18n-aria]").forEach(el => el.setAttribute("aria-label", t(el.dataset.i18nAria)));
+    document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+    document.getElementById("themeBtn").textContent = t(theme === "dark" ? "theme_to_light" : "theme_to_dark");
+  }
+  function setLang(l){
+    lang = l; localStorage.setItem("agx-lang", l);
+    applyStaticTexts(); renderLegend();
+    if (map.getLayer("origin-labels")) map.setLayoutProperty("origin-labels", "text-field", cityLabelExpr());
+    syncOverland(); renderChips(); renderDetail(); renderOverland(); renderChart();
+  }
+  function setTheme(th){
+    theme = th; localStorage.setItem("agx-theme", th);
+    document.documentElement.dataset.theme = th;
+    applyStaticTexts(); renderChart();
+    stopAnim();
+    map.setStyle(MAP_THEME[th].style, {diff:false});   // full reload: "style.load" re-adds the overlays and restores the selection
+  }
+
+  // =====================================================================================
+  //  Side panel
+  // =====================================================================================
+  function renderChips(){
+    const el = document.getElementById("chips");
+    el.innerHTML = cityOrder.map(c => `<button aria-pressed="${c===state.city}" data-city="${c}">${cityName(c)}</button>`).join("");
+    el.querySelectorAll("button").forEach(b => b.onclick = () => select(b.dataset.city));
+  }
+  const LEVEL = {dark:{low:["#14532d","#86efac"], typical:["#1e293b","#cbd5e1"], high:["#4c0519","#fda4af"]},
+                 light:{low:["#dcfce7","#166534"], typical:["#e2e8f0","#334155"], high:["#ffe4e6","#9f1239"]}};
+  function airportsNote(o, depApt){
+    if (o.city === "Brussels") return t("apts_crl");
+    if (o.city === "Paris") return t("apts_paris");
+    const list = CITY_AIRPORTS[o.city];
+    if (!list) return "";
+    const names = list.map(c => AIRPORT[lang][c] || c);
+    const joined = names.length > 1 ? names.slice(0, -1).join(", ") + (lang === "it" ? " e " : " and ") + names.at(-1) : names[0];
+    return t("apts_note", {city:cityName(o.city), list:joined});
+  }
+  function renderDetail(){
+    const o = origins.find(f => f.properties.city === state.city).properties, s = state.scen;
+    const g = k => o[`${s}_${k}`];
+    const inC = IN_COUNTRY[lang](o.country);
+    const measure = o.country === "Italy" ? t("measure_italy", {n:num(o.diaspora_count)})
+                                          : t("measure_abroad", {n:num(o.diaspora_count), inCountry:inC});
+    const el = document.getElementById("detail");
+    if (!(g("available") === true)) {
+      el.innerHTML = `<div class="city"><h2>${cityName(o.city)}</h2><div class="sub">${measure}</div></div>
+        <div class="tradeoff warn">${t("unavailable", {eur:eur(o.cheapest_total_rt_cost_eur), h:fmtH(o.cheapest_door_to_door_rt_h/2),
+          hrt:fmtH(o.cheapest_door_to_door_rt_h), stops:o.cheapest_flight_stops})}</div>`;
+      return;
+    }
+    const lvlKey = g("peak_price_level"), lvl = LEVEL[theme][lvlKey] || LEVEL[theme].typical;
+    const surge = g("price_surge_pct"), shifted = !!g("offpeak_note");
+    const buffer = A.airport_buffer_h, flight = g("flight_outbound_h"), groundH = A.arrival_wait_h + g("last_mile_h");
+    const accessH = g("access_h") || 0, total = accessH + buffer + flight + groundH;
+    const stops = g("flight_stops");
+    const segs = [
+      ...(accessH ? [{n:t("seg_shuttle"), h:accessH, c:g("access_rt_eur"), col:"var(--seg-access)"}] : []),
+      {n:t("seg_buffer"), h:buffer, c:0, col:"var(--seg-buffer)"},
+      {n:t("seg_flight", {gw:gwName[g("gateway")]}) + " · " + (stops ? t("seg_stops", {n:stops}) : t("seg_nonstop")), h:flight, c:g("flight_rt_eur"), col:"var(--seg-flight)"},
+      {n:t("seg_ground", {mode:modeName(g("last_mile_mode"))}), h:groundH, c:g("last_mile_rt_eur"), col:"var(--seg-ground)"},
+    ];
+    let trade;
+    if (o.nonstop_available === true && o.hours_saved > 0) {
+      trade = `<div class="tradeoff">${t("trade_save", {eur:eur(o.nonstop_premium_eur), h:fmtH(o.hours_saved/2), hrt:fmtH(o.hours_saved), eph:eur(o.eur_per_hour_saved)})}</div>`;
+    } else if (o.nonstop_available === true) {
+      trade = `<div class="tradeoff">${t("trade_same")}</div>`;
+    } else {
+      trade = `<div class="tradeoff warn">${t("trade_none", {city:cityName(o.city)})}</div>`;
+    }
+    const depCode = g("departure_airport");
+    const note = airportsNote(o, depCode);
+    el.innerHTML = `
+      <div class="city"><h2>${cityName(o.city)}<span class="badge" style="background:${lvl[0]};color:${lvl[1]}">${t("price_badge", {lvl:t("lvl_" + (lvlKey || "na"))})}</span></h2>
+        <div class="sub">${measure}</div>
+        <div class="dep">${t("departs", {apt:apt(depCode), gw:gwName[g("gateway")], carrier:g("flight_carrier")})}</div>
+        ${note ? `<div class="apts">${note}</div>` : ""}</div>
+      <div class="kpis">
+        <div class="kpi"><div class="v">${fmtH(total)}</div><div class="k">${t("kpi_time", {rt:fmtH(2*total)})}</div></div>
+        <div class="kpi"><div class="v">${eur(g("total_rt_cost_eur"))}</div><div class="k">${t("kpi_cost")}</div></div>
+        <div class="kpi"><div class="v">${surge == null ? "–" : (surge > 0 ? "+" : "") + num(surge) + "%"}</div>
+          <div class="k">${surge == null ? t("kpi_surge_none") : shifted ? t("kpi_surge_shift") : t("kpi_surge")}</div></div>
+      </div>
+      <div class="burden">
+        <div class="big">${t("pay_big", {pct:pct(g("pay_share_pct")), inCountry:inC})}
+          <span class="muted">${t("pay_avg", {eur:eur(o.net_monthly_eur)})}</span></div>
+        <div class="dbar" role="img" aria-label="${pct(g("pay_share_pct"))}">
+          <i style="width:${Math.min(100, g("pay_share_pct"))}%;background:linear-gradient(90deg,var(--amber),var(--orange))"></i></div>
+        <div class="barnote muted">${t("bar_note")}</div>
+      </div>
+      ${shifted ? `<div class="note">${t("offpeak_shift", {p:eur(g("offpeak_flight_rt_eur"))})}</div>` : ""}
+      ${trade}
+      <h3>${t("h_journey")}</h3>
+      <div class="stack" role="img" aria-label="${segs.map(x => x.n + " " + fmtH(x.h)).join(", ")}">
+        ${segs.map(x => `<div style="width:${x.h/total*100}%;background:${x.col}" title="${x.n}: ${fmtH(x.h)}">${x.h/total > 0.12 ? fmtH(x.h) : ""}</div>`).join("")}
+      </div>
+      <div class="legs">
+        <span></span><span class="n hd">${t("col_leg")}</span><span class="num hd">${t("col_ow")}</span><span class="num hd">${t("col_rt")}</span><span class="num hd">${t("col_cost")}</span>
+        ${segs.map(x => `<span class="sq" style="background:${x.col}"></span><span class="n">${x.n}</span><span class="num">${fmtH(x.h)}</span><span class="num muted">${fmtH(2*x.h)}</span><span class="num">${x.c ? eur(x.c) : "–"}</span>`).join("")}
+        <span></span><span class="n tot">${t("total")}</span><span class="num tot">${fmtH(total)}</span><span class="num tot">${fmtH(2*total)}</span><span class="num tot">${eur(g("total_rt_cost_eur"))}</span>
+      </div>
+      <div class="note">${t("return_note")}</div>`;
+  }
+
+  // =====================================================================================
+  //  Fare-history chart
+  // =====================================================================================
+  let chart;
+  const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const bandPlugin = {
+    id:"band",
+    beforeDatasetsDraw(c, _a, o){
+      if (o.lo == null) return;
+      const {ctx, chartArea:a, scales:{y}} = c;
+      const top = y.getPixelForValue(o.hi), bot = y.getPixelForValue(o.lo);
+      ctx.save(); ctx.fillStyle = theme === "dark" ? "rgba(148,163,184,0.13)" : "rgba(100,116,139,0.12)";
+      ctx.fillRect(a.left, Math.max(top, a.top), a.right - a.left, Math.min(bot, a.bottom) - Math.max(top, a.top));
+      ctx.fillStyle = cssVar("--faint"); ctx.font = "11px Segoe UI, sans-serif";
+      ctx.fillText(t("band", {lo:eur(o.lo), hi:eur(o.hi)}), a.left + 6, Math.max(top, a.top) + 13); ctx.restore();
+    },
+    afterDatasetsDraw(c, _a, o){
+      if (o.cur == null) return;
+      const meta = c.getDatasetMeta(0), pt = meta.data[meta.data.length - 1]; if (!pt) return;
+      const {ctx} = c; ctx.save();
+      ctx.fillStyle = theme === "dark" ? "#ffd400" : "#b45309";
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, 4.5, 0, 7); ctx.fill();
+      ctx.font = "600 12px Segoe UI, sans-serif"; ctx.textAlign = "right";
+      ctx.fillText(t("today_price", {p:eur(o.cur)}), pt.x - 8, pt.y - 9); ctx.restore();
+    }
+  };
+  function renderChart(){
+    const o = origins.find(f => f.properties.city === state.city).properties;
+    const gw = o[`${state.scen}_gateway`] || o.cheapest_gateway;
+    const sc = o[`${state.scen}_search_city`] || o.cheapest_search_city || o.city;
+    const peak = DATA.history[`${sc}|${gw}|peak`], off = DATA.history[`${sc}|${gw}|offpeak`];
+    const labels = Array.from({length:62}, (_, i) => 61 - i);
+    const faint = cssVar("--faint"), grid = theme === "dark" ? "rgba(38,48,74,.5)" : "rgba(15,23,42,.08)";
+    const ds = [];
+    if (peak?.series?.length) ds.push({label:t("ds_peak"), data:peak.series, borderColor:"#f05a28", backgroundColor:"rgba(240,90,40,.12)", fill:"origin", tension:0.25, pointRadius:0, borderWidth:2.2});
+    if (off?.series?.length) ds.push({label:t("ds_off"), data:off.series, borderColor:theme === "dark" ? "#94a3b8" : "#64748b", borderDash:[4,4], tension:0.25, pointRadius:0, borderWidth:1.6, fill:false});
+    const cfg = {
+      type:"line", data:{labels, datasets:ds},
+      options:{
+        responsive:true, maintainAspectRatio:false, animation:{duration:250}, interaction:{mode:"index", intersect:false},
+        scales:{
+          x:{ticks:{color:faint, maxRotation:0, autoSkip:false,
+                    callback:(v, i) => labels[i] % 15 === 0 || labels[i] === 61 ? (labels[i] === 0 ? t("today") : t("d_ago", {n:labels[i]})) : ""}, grid:{color:grid}},
+          y:{ticks:{color:faint, callback:v => eur(v)}, grid:{color:grid}, beginAtZero:false}
+        },
+        plugins:{
+          legend:{labels:{color:cssVar("--muted"), boxWidth:14, boxHeight:2, font:{size:11}}},
+          tooltip:{callbacks:{title:it => it[0].label === "0" ? t("today") : t("days_ago", {n:it[0].label}),
+                              label:it => `${it.dataset.label.split(" (")[0]}: ${eur(it.parsed.y)}`}},
+          band:{lo:peak?.typical_low_eur, hi:peak?.typical_high_eur, cur:peak?.series?.length ? peak.current_price_eur : null}
+        }
+      },
+      plugins:[bandPlugin]
+    };
+    if (chart) chart.destroy();
+    chart = new Chart(document.getElementById("chart"), cfg);
+    const scName = sc.replace(/^(.*?)( \(.*\))?$/, (_, c, rest) => cityName(c) + (rest || ""));
+    const parts = [t("chart_note", {sc:scName, gw:gwName[gw]})];
+    if (!peak?.series?.length) parts.push(t("chart_no_peak"));
+    if (!off?.series?.length) parts.push(t("chart_no_off"));
+    if (peak?.typical_low_eur != null) parts.push(t("chart_band"));
+    document.getElementById("chartNote").textContent = parts.join(" ");
+  }
+
+  // =====================================================================================
+  //  Overland option of the selected city
+  // =====================================================================================
+  function renderOverland(){
+    const el = document.getElementById("noflyCard");
+    const ov = DATA.overland[state.city];
+    if (!ov) { el.innerHTML = ""; return; }
+    const o = origins.find(f => f.properties.city === state.city).properties;
+    const s = o[`${state.scen}_available`] === true ? state.scen : "cheapest";
+    const flyH = o[`${s}_door_to_door_rt_h`] / 2, flyEur = o[`${s}_total_rt_cost_eur`];
+    const mode = t(ov.mode_key === "train" ? "ov_train" : "ov_bus");
+    el.innerHTML = `<div class="nofly-card">
+      <div class="head"><b>${t("ov_title", {mode})}</b>
+        <button class="pill" id="ovBtn" aria-pressed="${state.overland}">${state.overland ? t("ov_hide") : t("ov_show")}</button></div>
+      <div style="margin-top:6px">${lang === "it" ? ov.route_it : ov.route}</div>
+      <table><tr><th></th><th>${t("col_ow")}</th><th>${t("col_rt")}</th><th>${t("col_cost")}</th></tr>
+      <tr><td>${mode}</td><td>${fmtH(ov.oneway_h)}</td><td>${fmtH(2*ov.oneway_h)}</td><td>${eur(2*ov.eur_low)}–${eur(2*ov.eur_high)}</td></tr>
+      <tr><td>${t(s === "nonstop" ? "fly_ns" : "fly_ch")}</td><td>${fmtH(flyH)}</td><td>${fmtH(2*flyH)}</td><td>${eur(flyEur)}</td></tr></table>
+      <div class="note">${ov.transfers != null ? t("ov_changes", {n:ov.transfers}) : ""}${lang === "it" ? ov.source_it : ov.source} ${t("ov_schematic")}</div></div>`;
+    document.getElementById("ovBtn").onclick = () => {
+      state.overland = !state.overland;
+      if (state.overland && !state.focus) { select(state.city); return; }
+      syncOverland(); renderOverland(); fitCity(state.city);
+    };
+  }
+
+  // first render: texts + side panel straight away; the map syncs when its style has loaded
+  applyStaticTexts();
+  renderLegend();
+  select(state.city, false);
+})();
+</script>
+</body>
+</html>
