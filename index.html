@@ -606,7 +606,9 @@ const DATA = {"geojson":{"type":"FeatureCollection","features":[{"type":"Feature
     const air = track(f.geometry.coordinates);
     const bus = track(ground.find(x => x.properties.gateway === f.properties.gateway).geometry.coordinates);
     if (reduceMotion) { const m = air(0.5); planeM.setLngLat(m.pt).setRotation(m.brg).addTo(map); return; }
-    const T_FLY = 16000, T_BUS = 7000, T_PAUSE = 5000, T = T_FLY + T_BUS + T_PAUSE;
+    // ?speed=2 in the address plays the journey faster (used for the demo clip); default is 1
+    const SPEED = Math.min(5, Math.max(0.5, Number(new URLSearchParams(location.search).get("speed")) || 1));
+    const T_FLY = 16000/SPEED, T_BUS = 7000/SPEED, T_PAUSE = 5000/SPEED, T = T_FLY + T_BUS + T_PAUSE;
     let t0 = null, busOn = false, arrived = false;
     planeM.setLngLat(f.geometry.coordinates[0]).addTo(map);
     const step = ts => {
@@ -651,7 +653,8 @@ const DATA = {"geojson":{"type":"FeatureCollection","features":[{"type":"Feature
     syncOverland(); renderOverland(); fitCity(state.city);
   });
   document.getElementById("resetBtn").addEventListener("click", () => {
-    state.focus = false; stopAnim(); applyFocus(); highlight(state.city);
+    state.focus = false; state.overland = false; stopAnim(); applyFocus(); highlight(state.city);
+    syncOverland(); renderOverland();
     map.flyTo({...HOME, duration:900, essential:true});
   });
   document.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => setLang(b.dataset.lang)));
@@ -671,6 +674,7 @@ const DATA = {"geojson":{"type":"FeatureCollection","features":[{"type":"Feature
     applyStaticTexts(); renderLegend();
     if (map.getLayer("origin-labels")) map.setLayoutProperty("origin-labels", "text-field", cityLabelExpr());
     syncOverland(); renderChips(); renderDetail(); renderOverland(); renderChart();
+    if (arrivePop.isOpen()) arrivePop.setHTML(arrivalHtml());
   }
   function setTheme(th){
     theme = th; localStorage.setItem("agx-theme", th);
