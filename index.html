@@ -18,10 +18,12 @@
 <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"></script>
 <script>
-  // pick theme + language before first paint (saved choice, else the reader's system settings)
+  // pick theme + language before first paint: ?lang= / ?theme= in the link (e.g. when embedded in an article),
+  // else the saved choice, else the reader's system settings
   (() => {
-    const t = localStorage.getItem("agx-theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
-    const l = localStorage.getItem("agx-lang") || ((navigator.language || "en").toLowerCase().startsWith("it") ? "it" : "en");
+    const q = new URLSearchParams(location.search), pick = (k, ok) => ok.includes(q.get(k)) ? q.get(k) : null;
+    const t = pick("theme", ["light","dark"]) || localStorage.getItem("agx-theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+    const l = pick("lang", ["en","it"]) || localStorage.getItem("agx-lang") || ((navigator.language || "en").toLowerCase().startsWith("it") ? "it" : "en");
     document.documentElement.dataset.theme = t;
     document.documentElement.lang = l;
   })();
