@@ -134,12 +134,24 @@
     text-shadow:0 0 3px var(--dest-halo),0 0 3px var(--dest-halo),0 0 6px var(--dest-halo)}
   .maplibregl-popup-content{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:12.5px "Segoe UI",system-ui,sans-serif}
   .maplibregl-popup-tip{border-top-color:var(--panel)!important;border-bottom-color:var(--panel)!important}
+  /* phones and small tablets: title, map and controls stack instead of overlapping, so the map is fully visible */
   @media (max-width:860px){
-    #app{grid-template-columns:1fr;grid-template-rows:58vh auto;height:auto}
-    #mapwrap{height:58vh}
+    #app{display:block;height:auto}
+    #mapwrap{display:flex;flex-direction:column}
+    header.top{position:static;order:0;padding:14px 14px 10px;background:none;pointer-events:auto}
+    header.top h1{font-size:19px} header.top p{font-size:12.5px;margin-top:4px}
+    #map{position:relative;order:1;inset:auto;height:62vh;height:62svh;min-height:340px;max-height:640px;border-block:1px solid var(--line)}
+    .controls{position:static;order:2;padding:12px 12px 4px;gap:8px}
+    .controls .seg{display:flex;width:100%;backdrop-filter:none}
+    .controls .seg .lbl{flex:0 0 auto;font-size:10px;padding:0 6px 0 8px}
+    .controls .seg button{flex:1 1 0;white-space:normal;text-align:center;line-height:1.2;padding:7px 6px;font-size:12.5px}
+    .btnrow .pill{padding:8px 12px}
+    .legend{max-width:none;font-size:11px}
+    .maplibregl-ctrl-top-right .maplibregl-ctrl-group{display:none}
     aside{border-left:0;border-top:1px solid var(--line)}
-    header.top h1{font-size:18px} header.top p{display:none}
-    .controls{left:10px;bottom:10px;gap:6px} .legend{display:none}
+    .drawer{padding:12px 14px 28px}
+    .kpi .v{font-size:18px}
+    .legs{gap:4px 7px;font-size:12px}
   }
 </style>
 </head>
@@ -398,11 +410,31 @@ const DATA = {"geojson":{"type":"FeatureCollection","features":[{"type":"Feature
   // =====================================================================================
   //  Map
   // =====================================================================================
+  // small screens: the map sits between the title and the controls, so the opening view fits every city instead
+  const mobileMQ = window.matchMedia("(max-width:860px)");
+  const isMobile = () => mobileMQ.matches;
+  const homeBounds = () => {
+    const pts = [dest.geometry.coordinates, ...origins.map(f => f.geometry.coordinates)];
+    flows.filter(f => f.properties.scenario === state.scen).forEach(f => pts.push(...f.geometry.coordinates));
+    return pts.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(pts[0], pts[0]));
+  };
+  const HOME_PAD_M = {top:34, bottom:44, left:40, right:34};
+  const goHome = (duration=900) => isMobile()
+    ? map.fitBounds(homeBounds(), {padding:HOME_PAD_M, duration, essential:true})
+    : map.flyTo({...HOME, duration, essential:true});
+  const touch = window.matchMedia("(pointer: coarse)").matches;
   const map = new maplibregl.Map({
     container:"map", style:MAP_THEME[theme].style, center:HOME.center, zoom:HOME.zoom, minZoom:2.5, maxZoom:9,
-    attributionControl:{compact:true}
+    attributionControl:{compact:true},
+    ...(isMobile() ? {bounds:homeBounds(), fitBoundsOptions:{padding:HOME_PAD_M}} : {}),
+    // on a phone one finger scrolls the page; two fingers move the map
+    cooperativeGestures: touch && isMobile(),
+    locale: lang === "it" ? {"CooperativeGesturesHandler.MobileHelpText":"Usa due dita per spostare la mappa"} : {}
   });
   map.addControl(new maplibregl.NavigationControl({showCompass:false}), "top-right");
+
+  // phones: keep the map credit folded into its (i) button so it doesn't cover the map
+  if (isMobile()) map.once("load", () => document.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"));
 
   const destEl = document.createElement("div");
   destEl.className = "dest-marker";
@@ -533,8 +565,15 @@ const DATA = {"geojson":{"type":"FeatureCollection","features":[{"type":"Feature
     syncOverland();
     renderChips(); renderDetail(); renderOverland(); renderChart();
     applyFocus();
-    if (fly) fitCity(city);
+    if (fly) { fitCity(city); revealMap(); }
     if (state.focus) startAnim(); else stopAnim();
+  }
+  // on a phone the city buttons are below the map: bring the map back into view so the journey is seen
+  function revealMap(){
+    if (!isMobile()) return;
+    const r = map.getContainer().getBoundingClientRect();
+    if (r.top < -r.height * 0.25 || r.top > window.innerHeight * 0.5)
+      map.getContainer().scrollIntoView({behavior: reduceMotion ? "auto" : "smooth", block:"start"});
   }
   function fitCity(city){
     if (!map.getLayer("flows")) return;
@@ -544,9 +583,10 @@ const DATA = {"geojson":{"type":"FeatureCollection","features":[{"type":"Feature
     const ov = state.overland && DATA.overland[city];
     if (ov) ov.line.features[0].geometry.coordinates.forEach(c => pts.push(c));
     const b = pts.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(pts[0], pts[0]));
-    const h = map.getContainer().clientHeight, w = map.getContainer().clientWidth, small = w < 700;
-    map.fitBounds(b, {padding:{top: small ? 70 : 150, bottom: small ? 140 : Math.min(240, h*0.3), left: small ? 30 : 80, right: small ? 30 : 60},
-                      maxZoom:6.3, duration:900, essential:true});
+    const h = map.getContainer().clientHeight;
+    const pad = isMobile() ? {top:62, bottom:50, left:44, right:44}
+                           : {top:150, bottom:Math.min(240, h*0.3), left:80, right:60};
+    map.fitBounds(b, {padding:pad, maxZoom:6.3, duration:900, essential:true});
   }
   function syncOverland(){
     const ov = state.overland && DATA.overland[state.city];
@@ -655,7 +695,7 @@ const DATA = {"geojson":{"type":"FeatureCollection","features":[{"type":"Feature
   document.getElementById("resetBtn").addEventListener("click", () => {
     state.focus = false; state.overland = false; stopAnim(); applyFocus(); highlight(state.city);
     syncOverland(); renderOverland();
-    map.flyTo({...HOME, duration:900, essential:true});
+    goHome();
   });
   document.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => setLang(b.dataset.lang)));
   document.getElementById("themeBtn").addEventListener("click", () => setTheme(theme === "dark" ? "light" : "dark"));
